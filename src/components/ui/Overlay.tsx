@@ -56,7 +56,7 @@ export function Overlay({ open, onClose, label, side = "center", children }: {
   return (
     <AnimatePresence>
       {open && (
-        <div className={`fixed inset-0 z-[80] flex ${p.wrap}`}>
+        <div className={`fixed inset-0 z-[80] !m-0 flex ${p.wrap}`}>
           <motion.div className="absolute inset-0 bg-canvas/80 backdrop-blur-sm" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
           <motion.div
             ref={ref}

@@ -2,16 +2,18 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Megaphone, BarChart3, Settings, Menu, X, Plus } from "lucide-react";
+import { LayoutDashboard, Megaphone, BarChart3, Settings, Menu, X, Plus, Users, Search } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
 import { motion } from "framer-motion";
 import { Wordmark } from "@/components/ui/Brand";
 import { ButtonLink } from "@/components/ui/Button";
 import { Overlay } from "@/components/ui/Overlay";
+import { CommandPalette } from "@/components/dashboard/CommandPalette";
 
 const navigation = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { name: "Campaigns", href: "/dashboard/campaigns", icon: Megaphone },
+  { name: "Leads", href: "/dashboard/leads", icon: Users },
   { name: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
   { name: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
@@ -51,6 +53,7 @@ function Nav({ pathname, id, onNavigate }: { pathname: string; id: string; onNav
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const current = navigation.find((n) => isActive(pathname, n.href));
 
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -83,6 +86,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <Nav pathname={pathname} id="drawer-active" onNavigate={() => setMenuOpen(false)} />
       </Overlay>
 
+      <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} />
+
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-canvas/85 px-4 backdrop-blur-md sm:px-8">
           <button className="-ml-2 p-2 text-ink-2 hover:text-ink md:hidden" onClick={() => setMenuOpen(true)} aria-label="Open menu">
@@ -90,6 +95,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </button>
           <p className="label truncate">{current?.name ?? "Workspace"}</p>
           <div className="ml-auto flex items-center gap-3">
+            <button
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+              aria-keyshortcuts="Control+K Meta+K"
+              className="flex h-8 items-center gap-2 rounded-md px-2 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <Search className="h-4 w-4" aria-hidden />
+              <kbd className="hidden rounded border border-line px-1.5 py-0.5 font-mono text-[11px] sm:inline">Ctrl K</kbd>
+            </button>
             {pathname !== "/dashboard/campaigns/new" && (
               <ButtonLink href="/dashboard/campaigns/new" variant="outline" size="sm" aria-label="Start a run">
                 <Plus className="h-3.5 w-3.5" aria-hidden /> <span className="hidden sm:inline">Start a run</span>

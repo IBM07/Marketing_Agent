@@ -11,6 +11,7 @@ const isPublicRoute = createRouteMatcher([
   '/api/cron/(.*)',
   '/privacy(.*)',
   '/terms(.*)',
+  '/docs(.*)',
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
