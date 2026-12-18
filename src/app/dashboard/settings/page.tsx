@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { CheckCircle2, Key, RefreshCw, XCircle, Bot, Save, Loader2, Server, Shield } from "lucide-react";
-import Link from "next/link";
+import { PageHeader, SkeletonRows } from "@/components/ui/Layout";
+import { Button } from "@/components/ui/Button";
 
 type SettingsData = {
   smtpHost: string | null;
@@ -15,8 +14,26 @@ type SettingsData = {
   quota: { used: number; limit: number; remaining: number };
 };
 
+type ProviderState = "configured" | "not_configured";
+type Providers = Record<"cerebras" | "groq" | "gemini", ProviderState>;
+
+const providers = [
+  { id: "cerebras", name: "Cerebras", env: "CEREBRAS_API_KEY" },
+  { id: "groq", name: "Groq", env: "GROQ_API_KEY" },
+  { id: "gemini", name: "Gemini", env: "GEMINI_API_KEY" },
+] as const;
+
+const fields = [
+  { id: "smtpHost", label: "SMTP Host", type: "text", placeholder: "smtp.gmail.com", autoComplete: "off" },
+  { id: "smtpPort", label: "SMTP Port", type: "number", placeholder: "587", autoComplete: "off" },
+  { id: "smtpUser", label: "Username", type: "text", placeholder: "user@gmail.com", autoComplete: "off" },
+  { id: "smtpPassword", label: "Password", type: "password", placeholder: "App password or SMTP password", autoComplete: "new-password" },
+  { id: "senderName", label: "Sender Name", type: "text", placeholder: "My Company", autoComplete: "off" },
+  { id: "senderEmail", label: "Sender Email", type: "email", placeholder: "noreply@company.com", autoComplete: "off" },
+] as const;
+
 export default function SettingsPage() {
-  const [groqStatus, setGroqStatus] = useState<"checking" | "configured" | "missing">("checking");
+  const [llm, setLlm] = useState<Providers | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -33,34 +50,31 @@ export default function SettingsPage() {
   const [quota, setQuota] = useState({ used: 0, limit: 100, remaining: 100 });
 
   useEffect(() => {
+    // The health report is read on 503 too: it still says which keys are set.
+    fetch("/api/health")
+      .then((res) => res.json())
+      .then((data) => setLlm(data.llmProviders ?? null))
+      .catch(() => setLlm(null));
+
     const fetchSettings = async () => {
       try {
-        const [settingsRes, checkRes] = await Promise.all([
-          fetch("/api/settings"),
-          fetch("/api/settings/check"),
-        ]);
-
-        if (settingsRes.ok) {
-          const data: SettingsData = await settingsRes.json();
-          setForm({
-            smtpHost: data.smtpHost || "",
-            smtpPort: data.smtpPort?.toString() || "",
-            smtpUser: data.smtpUser || "",
-            smtpPassword: data.smtpPassword || "",
-            senderEmail: data.senderEmail || "",
-            senderName: data.senderName || "",
-          });
-          setQuota(data.quota);
+        const res = await fetch("/api/settings");
+        if (!res.ok) {
+          setSaveMessage({ type: "error", text: "Could not load your settings. Reload before saving." });
+          return;
         }
-
-        if (checkRes.ok) {
-          const checkData = await checkRes.json();
-          setGroqStatus(checkData.groqConfigured ? "configured" : "missing");
-        } else {
-          setGroqStatus("missing");
-        }
+        const data: SettingsData = await res.json();
+        setForm({
+          smtpHost: data.smtpHost || "",
+          smtpPort: data.smtpPort?.toString() || "",
+          smtpUser: data.smtpUser || "",
+          smtpPassword: data.smtpPassword || "",
+          senderEmail: data.senderEmail || "",
+          senderName: data.senderName || "",
+        });
+        setQuota(data.quota);
       } catch {
-        setGroqStatus("missing");
+        setSaveMessage({ type: "error", text: "Could not load your settings. Reload before saving." });
       } finally {
         setLoading(false);
       }
@@ -68,7 +82,8 @@ export default function SettingsPage() {
     fetchSettings();
   }, []);
 
-  const handleSave = async () => {
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
     setSaving(true);
     setSaveMessage(null);
 
@@ -104,236 +119,99 @@ export default function SettingsPage() {
       setSaveMessage({ type: "error", text: "Network error. Please try again." });
     } finally {
       setSaving(false);
-      setTimeout(() => setSaveMessage(null), 5000);
     }
   };
 
-  const quotaPercentage = quota.limit > 0 ? (quota.used / quota.limit) * 100 : 0;
+  const used = quota.limit > 0 ? Math.min(quota.used / quota.limit, 1) : 0;
+  const gauge = used >= 0.9 ? "bg-danger" : used >= 0.7 ? "bg-warn" : "bg-signal";
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="panel">
+        <SkeletonRows rows={6} label="Loading settings" />
       </div>
     );
   }
 
+  const section = "grid grid-cols-1 gap-5 border-b border-line py-8 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10";
+
   return (
-    <div className="max-w-4xl mx-auto pb-12">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight">Workspace Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage email credentials, SMTP config, and daily usage.</p>
-      </div>
+    <div className="mx-auto max-w-5xl pb-12">
+      <PageHeader title="Settings" lead="How your email is sent, how much you have sent today, and which AI providers this server can use." />
 
-      <div className="space-y-6">
-
-        {/* Section 2 — SMTP Credentials */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="border border-card-border/50 bg-card/20 backdrop-blur-xl rounded-2xl p-6 shadow-lg"
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-3 bg-secondary/10 rounded-lg border border-secondary/20">
-              <Server className="w-6 h-6 text-secondary" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-lg">SMTP Credentials</h3>
-              <p className="text-xs text-muted-foreground">Direct SMTP server configuration for email dispatch</p>
-            </div>
+      <form onSubmit={handleSave} noValidate className={section}>
+        <div>
+          <h2 className="font-display text-xl font-semibold">SMTP credentials</h2>
+          <p className="mt-2 text-sm text-ink-3">Send through your own mail server. The password is stored encrypted and never sent back to the browser.</p>
+        </div>
+        <div className="panel p-5 sm:p-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {fields.map((f) => (
+              <div key={f.id}>
+                <label htmlFor={f.id} className="mb-2 block text-sm font-medium">{f.label}</label>
+                <input
+                  id={f.id}
+                  name={f.id}
+                  type={f.type}
+                  value={form[f.id]}
+                  onChange={(e) => setForm({ ...form, [f.id]: e.target.value })}
+                  placeholder={f.placeholder}
+                  autoComplete={f.autoComplete}
+                  className="field"
+                />
+              </div>
+            ))}
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="smtpHost" className="block text-sm font-medium mb-2">SMTP Host</label>
-              <input
-                id="smtpHost"
-                type="text"
-                value={form.smtpHost}
-                onChange={(e) => setForm({ ...form, smtpHost: e.target.value })}
-                placeholder="smtp.gmail.com"
-                className="w-full bg-background/50 border border-card-border rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 transition-all text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="smtpPort" className="block text-sm font-medium mb-2">SMTP Port</label>
-              <input
-                id="smtpPort"
-                type="number"
-                value={form.smtpPort}
-                onChange={(e) => setForm({ ...form, smtpPort: e.target.value })}
-                placeholder="587"
-                className="w-full bg-background/50 border border-card-border rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 transition-all text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="smtpUser" className="block text-sm font-medium mb-2">Username</label>
-              <input
-                id="smtpUser"
-                type="text"
-                value={form.smtpUser}
-                onChange={(e) => setForm({ ...form, smtpUser: e.target.value })}
-                placeholder="user@gmail.com"
-                className="w-full bg-background/50 border border-card-border rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 transition-all text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="smtpPassword" className="block text-sm font-medium mb-2">Password</label>
-              <input
-                id="smtpPassword"
-                type="password"
-                value={form.smtpPassword}
-                onChange={(e) => setForm({ ...form, smtpPassword: e.target.value })}
-                placeholder="App password or SMTP password"
-                className="w-full bg-background/50 border border-card-border rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 transition-all text-sm font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="senderName" className="block text-sm font-medium mb-2">Sender Name</label>
-              <input
-                id="senderName"
-                type="text"
-                value={form.senderName}
-                onChange={(e) => setForm({ ...form, senderName: e.target.value })}
-                placeholder="My Company"
-                className="w-full bg-background/50 border border-card-border rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 transition-all text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="senderEmail" className="block text-sm font-medium mb-2">Sender Email</label>
-              <input
-                id="senderEmail"
-                type="email"
-                value={form.senderEmail}
-                onChange={(e) => setForm({ ...form, senderEmail: e.target.value })}
-                placeholder="noreply@company.com"
-                className="w-full bg-background/50 border border-card-border rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 transition-all text-sm"
-              />
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Section 3 — Daily Usage */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="border border-card-border/50 bg-card/20 backdrop-blur-xl rounded-2xl p-6 shadow-lg"
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-3 bg-orange-500/10 rounded-lg border border-orange-500/20">
-              <Shield className="w-6 h-6 text-orange-400" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-lg">Daily Email Usage</h3>
-              <p className="text-xs text-muted-foreground">Quota resets at midnight UTC</p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{quota.used} / {quota.limit} emails sent today</span>
-              <span className={`font-medium ${quota.remaining === 0 ? "text-red-400" : "text-green-400"}`}>
-                {quota.remaining} remaining
-              </span>
-            </div>
-            <div className="w-full h-3 bg-card-border/50 rounded-full overflow-hidden">
-              <motion.div
-                className={`h-full rounded-full transition-all duration-700 ${
-                  quotaPercentage >= 90 ? "bg-red-500" :
-                  quotaPercentage >= 70 ? "bg-orange-500" :
-                  "bg-gradient-to-r from-primary to-secondary"
-                }`}
-                initial={{ width: 0 }}
-                animate={{ width: `${Math.min(quotaPercentage, 100)}%` }}
-                transition={{ duration: 1, ease: "easeOut" }}
-              />
-            </div>
-            {quota.remaining === 0 && (
-              <p className="text-xs text-red-400 mt-1">
-                ⚠️ Daily limit reached. Emails will resume after midnight UTC.
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-4">
+            {saveMessage && (
+              <p role={saveMessage.type === "error" ? "alert" : "status"} className={`mr-auto text-sm ${saveMessage.type === "success" ? "text-signal" : "text-danger"}`}>
+                {saveMessage.text}
               </p>
             )}
+            <Button type="submit" busy={saving}>{saving ? "Saving..." : "Save Settings"}</Button>
           </div>
-        </motion.div>
+        </div>
+      </form>
 
-        {/* Groq AI Engine Card (unchanged) */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="border border-card-border/50 bg-card/20 backdrop-blur-xl rounded-2xl p-6 shadow-lg"
-        >
-          <div className="flex items-start justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-secondary/10 rounded-lg border border-secondary/20">
-                <Bot className="w-6 h-6 text-secondary" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-lg">AI Engine</h3>
-                <p className="text-xs text-muted-foreground">Groq Integration</p>
-              </div>
-            </div>
-            
-            <div className={`px-2 py-1 text-xs rounded-full border flex items-center gap-1 ${
-              groqStatus === 'configured' ? 'bg-green-500/10 text-green-500 border-green-500/20' : 
-              groqStatus === 'missing' ? 'bg-red-500/10 text-red-500 border-red-500/20' : 
-              'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
-            }`}>
-              {groqStatus === 'configured' && <CheckCircle2 className="w-3 h-3" />}
-              {groqStatus === 'missing' && <XCircle className="w-3 h-3" />}
-              {groqStatus === 'checking' && <RefreshCw className="w-3 h-3 animate-spin" />}
-              {groqStatus.charAt(0).toUpperCase() + groqStatus.slice(1)}
-            </div>
+      <section className={section}>
+        <div>
+          <h2 className="font-display text-xl font-semibold">Daily usage</h2>
+          <p className="mt-2 text-sm text-ink-3">The quota resets at midnight UTC.</p>
+        </div>
+        <div className="panel p-5 sm:p-6">
+          <p className="flex flex-wrap items-baseline justify-between gap-2">
+            <span>
+              <strong className="tabular font-display text-4xl font-semibold">{quota.used}</strong>
+              <span className="tabular ml-2 text-sm text-ink-3">of {quota.limit} emails sent today</span>
+            </span>
+            <span className={`tabular text-sm font-semibold ${quota.remaining === 0 ? "text-danger" : "text-signal"}`}>{quota.remaining} remaining</span>
+          </p>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-3" role="meter" aria-label="Emails sent today" aria-valuenow={quota.used} aria-valuemin={0} aria-valuemax={quota.limit}>
+            <div className={`h-full w-full origin-left rounded-full transition-transform duration-700 ease-out ${gauge}`} style={{ transform: `scaleX(${used})` }} />
           </div>
+          {quota.remaining === 0 && <p className="mt-3 text-sm text-danger">Daily limit reached. Sending resumes after midnight UTC.</p>}
+        </div>
+      </section>
 
-          <div className="space-y-4 mt-6">
-            <div className="bg-background/40 p-3 rounded-lg border border-card-border/50">
-              <label className="text-xs font-medium text-muted-foreground block mb-1">API Status</label>
-              <div className="flex justify-between items-center text-sm">
-                <span>Environment Variable</span>
-                <Key className="w-4 h-4 text-muted-foreground" />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              AI content generation is powered by Groq. Ensure GROQ_API_KEY is present in your server environment to synthesize market data and generate copy.
-            </p>
-            <Link 
-              href="/dashboard/campaigns/new"
-              className="block w-full text-center py-2 border border-secondary/30 hover:bg-secondary/10 text-secondary text-sm font-medium rounded-md transition-colors"
-            >
-              Test Generation Engine
-            </Link>
-          </div>
-        </motion.div>
-
-        {/* Save Button */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="flex flex-col items-end gap-3"
-        >
-          {saveMessage && (
-            <div className={`w-full p-3 rounded-lg text-sm font-medium border ${
-              saveMessage.type === "success" 
-                ? "bg-green-500/10 text-green-400 border-green-500/20" 
-                : "bg-red-500/10 text-red-400 border-red-500/20"
-            }`}>
-              {saveMessage.type === "success" ? "✓ " : "✗ "}{saveMessage.text}
-            </div>
-          )}
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-2 px-8 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-md transition-all shadow-lg shadow-primary/20 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            {saving ? "Saving..." : "Save Settings"}
-          </button>
-        </motion.div>
-      </div>
+      <section className="grid grid-cols-1 gap-5 py-8 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10">
+        <div>
+          <h2 className="font-display text-xl font-semibold">AI providers</h2>
+          <p className="mt-2 text-sm text-ink-3">Keys are read from the server environment, so they are changed there, not here.</p>
+        </div>
+        <ul className="panel divide-y divide-line">
+          {providers.map((p) => {
+            const ok = llm?.[p.id] === "configured";
+            return (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4">
+                <span className={`h-1.5 w-1.5 ${ok ? "bg-signal" : "bg-line-strong"}`} aria-hidden />
+                <span className="text-sm font-semibold">{p.name}</span>
+                <code className="font-mono text-xs text-ink-3">{p.env}</code>
+                <span className={`label ml-auto ${ok ? "!text-signal" : ""}`}>{!llm ? "Unknown" : ok ? "Configured" : "Not set"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
