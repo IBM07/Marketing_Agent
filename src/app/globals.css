@@ -2,42 +2,117 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Deep Field: ink-blue space, one phosphor accent that means "verified". */
 :root {
-  --background: #09090b;
-  --foreground: #fafafa;
+  --canvas: 0.115 0.015 255;
+  --surface-1: 0.15 0.018 255;
+  --surface-2: 0.19 0.021 255;
+  --surface-3: 0.24 0.024 255;
+  --line: 0.29 0.022 255;
+  --line-strong: 0.41 0.028 255;
+  --ink: 0.96 0.008 230;
+  --ink-2: 0.77 0.018 245;
+  --ink-3: 0.64 0.022 250;
+  --signal: 0.87 0.17 165;
+  --signal-ink: 0.19 0.045 165;
+  --warn: 0.83 0.14 80;
+  --danger: 0.71 0.18 25;
+  --info: 0.77 0.1 235;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-feature-settings: "rlig" 1, "calt" 1;
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans;
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: oklch(var(--signal) / 0.3); }
+  :focus-visible {
+    outline: 2px solid oklch(var(--signal));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .panel { @apply relative rounded-lg border border-line bg-surface-1; }
+  .label { @apply font-mono text-[11px] uppercase tracking-[0.16em] text-ink-3; }
+  .field {
+    @apply w-full rounded-md border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink transition-colors
+      placeholder:text-ink-3 hover:border-line-strong focus:border-signal focus:outline-none
+      focus:ring-1 focus:ring-signal disabled:opacity-50;
+  }
+  .ledger { @apply w-full text-left text-sm; }
+  .ledger th { @apply label whitespace-nowrap border-b border-line px-5 py-3 font-normal; }
+  .ledger td { @apply border-b border-line/60 px-5 py-3.5 align-middle; }
+  .ledger tbody tr { @apply transition-colors hover:bg-surface-2/60; }
+  .ledger tbody tr:last-child td { @apply border-b-0; }
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
+  .tabular { font-variant-numeric: tabular-nums lining-nums; }
+
+  /* Hairline that lights up under the cursor. Coordinates come from <PointerFx />. */
+  .spot::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(260px circle at var(--mx, -300px) var(--my, -300px), oklch(var(--signal) / 0.8), transparent 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 280ms var(--ease-out);
   }
-  .glass-effect {
-    @apply bg-card/80 backdrop-blur-md border border-card-border;
+  .spot:hover::after { opacity: 1; }
+
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
-  .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary;
+
+  .rise { animation: rise 750ms var(--ease-out) both; }
+  .line-reveal { display: block; overflow: hidden; padding-bottom: 0.08em; margin-bottom: -0.08em; }
+  .line-reveal > span { display: block; animation: line-up 1100ms var(--ease-out) both; }
+  .skeleton {
+    background: linear-gradient(100deg, oklch(var(--surface-2)) 40%, oklch(var(--surface-3)) 50%, oklch(var(--surface-2)) 60%);
+    background-size: 200% 100%;
+    animation: sweep 1.4s linear infinite;
+    border-radius: 4px;
   }
 }
 
-/* Lenis smooth scrolling base styles */
-html.lenis {
-  height: auto;
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes line-up { from { transform: translateY(108%); } }
+@keyframes sweep { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-.lenis.lenis-smooth {
-  scroll-behavior: auto;
-}
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-.lenis.lenis-stopped {
-  overflow: hidden;
-}
-.lenis.lenis-scrolling iframe {
-  pointer-events: none;
-}
+
+/* Lenis */
+html.lenis { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+.lenis.lenis-scrolling iframe { pointer-events: none; }

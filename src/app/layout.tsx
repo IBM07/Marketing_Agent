@@ -1,54 +1,40 @@
-import type { Metadata } from "next";
-import { Inter, Fira_Code } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Manrope, Space_Mono } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import SmoothScroll from "@/components/providers/SmoothScroll";
+import PointerFx from "@/components/providers/PointerFx";
+import { Toaster } from "@/components/ui/Toast";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
+const body = Manrope({ subsets: ["latin"], variable: "--font-body" });
+const mono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-mono" });
 
-const firaCode = Fira_Code({
-  subsets: ["latin"],
-  variable: "--font-fira-code",
-});
+const title = "HyperDrive AI | Verified leads from the live web";
+const description =
+  "Describe an audience in one sentence. HyperDrive searches the live web, extracts contacts, checks each one against its source, and sends your campaign. Self-hosted and open source.";
+const url = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
-  title: "HyperDrive AI | Autonomous Marketing on Steroids",
-  description: "Deploy agents that research, create, and optimize your entire growth engine 24/7. No prompts required.",
-  openGraph: {
-    title: "HyperDrive AI | Autonomous Marketing on Steroids",
-    description: "Deploy agents that research, create, and optimize your entire growth engine 24/7. No prompts required.",
-    url: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-    siteName: "HyperDrive AI",
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "HyperDrive AI | Autonomous Marketing on Steroids",
-    description: "Deploy agents that research, create, and optimize your entire growth engine 24/7. No prompts required.",
-  },
-  alternates: {
-    canonical: "/",
-  },
+  metadataBase: new URL(url),
+  title,
+  description,
+  openGraph: { title, description, url, siteName: "HyperDrive AI", locale: "en_US", type: "website" },
+  twitter: { card: "summary_large_image", title, description },
+  alternates: { canonical: "/" },
 };
 
-import { ClerkProvider } from '@clerk/nextjs'
+export const viewport: Viewport = { themeColor: "#04070d" };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <ClerkProvider>
-      <html lang="en" className="dark">
-        <body className={`${inter.variable} ${firaCode.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
-          <SmoothScroll>
-            {children}
-          </SmoothScroll>
+      <html lang="en" className={`dark ${display.variable} ${body.variable} ${mono.variable}`}>
+        <body className="min-h-screen">
+          <SmoothScroll>{children}</SmoothScroll>
+          <PointerFx />
+          <Toaster />
+          <div className="grain" aria-hidden />
         </body>
       </html>
     </ClerkProvider>
