@@ -72,7 +72,7 @@ function VerifyView() {
       <p className="label">Source · brightsmile.example.com</p>
       <p className="mt-3 rounded-md border border-line bg-canvas p-4 text-sm leading-7 text-ink-3">
         Bright Smile is{" "}
-        <motion.mark initial={{ backgroundSize: "0% 100%" }} animate={{ backgroundSize: "100% 100%" }} transition={{ delay: 0.4, duration: 0.9, ease }} className="bg-[linear-gradient(oklch(var(--signal)/0.24),oklch(var(--signal)/0.24))] bg-no-repeat text-ink [box-decoration-break:clone]">
+        <motion.mark initial={{ backgroundSize: "0% 100%" }} animate={{ backgroundSize: "100% 100%" }} transition={{ delay: 0.4, duration: 0.9, ease }} className="bg-transparent bg-[linear-gradient(oklch(var(--signal)/0.24),oklch(var(--signal)/0.24))] bg-no-repeat text-ink [box-decoration-break:clone]">
           an independent, family-run dental clinic in East Austin
         </motion.mark>
         . We are welcoming new patients. Write to hello@brightsmile.example.com.
