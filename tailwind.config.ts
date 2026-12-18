@@ -25,7 +25,7 @@ const config: Config = {
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],
       },
       fontSize: {
-        display: ["clamp(3.1rem, 9vw, 9rem)", { lineHeight: "0.9", letterSpacing: "-0.045em" }],
+        display: ["clamp(2.7rem, 9vw, 9rem)", { lineHeight: "0.9", letterSpacing: "-0.045em" }],
         h1: ["clamp(2.4rem, 5vw, 4.5rem)", { lineHeight: "0.98", letterSpacing: "-0.035em" }],
         h2: ["clamp(1.9rem, 3.4vw, 3rem)", { lineHeight: "1.04", letterSpacing: "-0.03em" }],
         title: ["clamp(1.9rem, 2.6vw, 2.5rem)", { lineHeight: "1.05", letterSpacing: "-0.03em" }],
