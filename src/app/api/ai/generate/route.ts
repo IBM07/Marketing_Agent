@@ -37,6 +37,7 @@ CORE PSYCHOLOGICAL TRIGGERS TO USE:
   const constraints = `
 STRICT CONSTRAINTS:
 - ABSOLUTE MAXIMUM 50 words for the body. Shorter is deadlier.
+- Never invent facts: no numbers, percentages, results, customers or features that the details below do not state.
 - Tone: Blunt, visionary, radically transparent, slightly futuristic.
 - FORMAT: Return valid strictly formatted JSON with exactly two distinct keys "subject" and "body".
 

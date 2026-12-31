@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Database migrations now create every table. Before, only `prisma db push` worked.
 - A search could be started in another user's workspace.
+- Pages are read with their header and footer, Cloudflare-hidden addresses are decoded, and the contact page is followed. Before, most addresses were missed.
+- Leads are checked against what you asked for. Before, the check never saw your request.
 
 ### Upgrading a self-hosted install
 If you created your database with `prisma db push`, start from a new one, or mark the old migrations as applied with `npx prisma migrate resolve`, before running `npm run db:setup`.

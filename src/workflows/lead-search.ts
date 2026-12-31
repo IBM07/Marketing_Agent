@@ -51,7 +51,7 @@ export async function leadSearch(jobId: string) {
     for (const batch of batches(pages, VALIDATIONS_PER_STEP)) {
       left -= batch.length;
       // Out of quota for now: the leads are saved, only their "verified" mark is missing.
-      if (!(await validatePages(jobId, batch, found.criteria, left))) break;
+      if (!(await validatePages(jobId, batch, left))) break;
     }
 
     await finishJob(jobId);
@@ -101,14 +101,14 @@ async function readPages(jobId: string, urls: string[], criteria: string, alread
 }
 
 /** Returns false once the user's AI quota is used up, so the workflow can stop asking. */
-async function validatePages(jobId: string, pages: PageWithLeads[], criteria: string, left: number): Promise<boolean> {
+async function validatePages(jobId: string, pages: PageWithLeads[], left: number): Promise<boolean> {
   "use step";
-  const { keys } = await loadJob(jobId);
+  const { job, keys } = await loadJob(jobId);
   const llm = new LLMClient(keys);
 
   try {
     for (const page of pages) {
-      const decision = await validatePage(llm, page.text, page.url, criteria);
+      const decision = await validatePage(llm, page.text, page.url, job.prompt);
       await prisma.lead.updateMany({ where: { id: { in: page.leadIds } }, data: { isEnriched: decision.approved } });
     }
   } catch (err) {

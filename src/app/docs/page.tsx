@@ -102,7 +102,7 @@ export default function DocsPage() {
 
           <div className="mt-10">
             <Section id="live">
-              <p>There is nothing to install. <Link href="/sign-up" className="text-signal underline underline-offset-4">Sign up</Link>, open Settings, and add these keys. All of them have a free plan.</p>
+              <p>There is nothing to install. <Link href="/sign-up" className="text-signal underline underline-offset-4">Sign up</Link>, open Settings, and add these keys. Serper, Groq and Gemini have a free plan, so start with those.</p>
               <dl className="panel divide-y divide-line">
                 {keys.map(([name, need, use, links]) => (
                   <div key={name} className="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-5">

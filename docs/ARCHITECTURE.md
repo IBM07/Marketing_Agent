@@ -22,7 +22,7 @@ Where workflows run depends on the host. Vercel provides its own backend. `npm r
 | Step | What it does | Code |
 | --- | --- | --- |
 | Plan and search | Rejects nonsense prompts, plans up to 7 searches, runs them, keeps the best page per domain, up to 200 | `lib/pipeline/discovery.ts` |
-| Read pages | 20 at a time: fetch, strip to contact details, extract by pattern, ask AI only if that finds nothing, check the mail domain, save | `lib/pipeline/extraction.ts` |
+| Read pages | 20 at a time: fetch, follow the contact page if there is no address, extract by pattern, ask AI only to read written-out addresses, check the mail domain, save | `lib/pipeline/extraction.ts` |
 | Validate | 4 pages at a time: Criteria and Quality agents decide, Intent only adds to the score | `lib/pipeline/validation.ts` |
 
 - Progress is written as totals, never as increments, so a repeated step cannot count twice.

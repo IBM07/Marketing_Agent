@@ -57,31 +57,29 @@ function isFilteredUrl(foundUrl: string): boolean {
     isMarketplace || isNonContactPath || isAsset || isSearchPage || isCdn || isEmailProtection || isContentOnly;
 }
 
-async function serper(apiKey: string, query: string, num: number): Promise<Response> {
-  return fetch("https://google.serper.dev/search", {
+async function serper(apiKey: string, query: string, page: number): Promise<string[]> {
+  const response = await fetch("https://google.serper.dev/search", {
     method: "POST",
     headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: query, num }),
+    body: JSON.stringify({ q: query, page }),
     signal: AbortSignal.timeout(20_000),
   });
+  if (response.status === 401 || response.status === 403) throw new SerperKeyError();
+  if (!response.ok) {
+    if (response.status === 400 && /credit/i.test(await response.text())) throw new SerperKeyError();
+    throw new Error(`Serper search failed with HTTP ${response.status}`);
+  }
+  const data = (await response.json()) as { organic?: { link: string }[] };
+  return (data.organic ?? []).map((r) => r.link).filter(Boolean);
 }
 
+/** Google gives about ten results at a time, so more of them means more pages. */
+const RESULT_PAGES = [1, 2];
+
 /** Searches Google through Serper.dev and returns the result URLs worth reading. */
-export async function searchWeb(apiKey: string, query: string, maxResults: number = 15): Promise<string[]> {
-  let response = await serper(apiKey, query, 100);
-
-  if (response.status === 400) {
-    const reason = await response.text();
-    if (/credit/i.test(reason)) throw new SerperKeyError();
-    // Some free accounts may not ask for more than ten results at a time.
-    response = await serper(apiKey, query, 10);
-  }
-  if (response.status === 401 || response.status === 403) throw new SerperKeyError();
-  if (!response.ok) throw new Error(`Serper search failed with HTTP ${response.status}`);
-
-  const data = (await response.json()) as { organic?: { link: string }[] };
-  const found = (data.organic ?? []).map((r) => r.link).filter((url) => url && !isFilteredUrl(url));
-  const urls = Array.from(new Set(found)).slice(0, maxResults);
-  logger.info(`[SEARCH] ${data.organic?.length ?? 0} results, ${urls.length} kept`);
+export async function searchWeb(apiKey: string, query: string): Promise<string[]> {
+  const found = (await Promise.all(RESULT_PAGES.map((page) => serper(apiKey, query, page)))).flat();
+  const urls = Array.from(new Set(found.filter((url) => !isFilteredUrl(url))));
+  logger.info(`[SEARCH] ${found.length} results, ${urls.length} kept`);
   return urls;
 }

@@ -29,6 +29,9 @@ const GENERIC_DOMAINS = new Set([
   'domain.com',
   'email.com',
   'yourwebsite.com',
+  'yourdomain.com',
+  'mysite.com',
+  'wixpress.com',
   'sentry.io',
   'w3.org',
   'schema.org',
@@ -91,39 +94,27 @@ function hasEnoughDigits(phone: string): boolean {
 // Cloudflare email decode
 // ---------------------------------------------------------------------------
 
+/** Cloudflare XORs each byte of an address with the first byte. Returns null if it is not an address. */
+function decodeCfHex(encoded: string): string | null {
+  const bytes = (encoded.match(/.{2}/g) ?? []).map((hex) => parseInt(hex, 16));
+  const decoded = bytes.slice(1).map((byte) => String.fromCharCode(byte ^ bytes[0])).join("");
+  return decoded.includes("@") && decoded.includes(".") ? decoded : null;
+}
+
 /**
- * Decodes Cloudflare's cf-email obfuscation (data-cfemail attribute).
- *
- * Cloudflare protects emails by encoding each byte as hex and XORing
- * against a random key byte (first 2 hex chars of the encoded string).
- * This function finds all encoded values and replaces them with the
- * decoded email address directly in the HTML string.
- *
- * Called on raw HTML BEFORE Cheerio / regex extraction so that the
- * downstream pipeline sees the real email addresses.
- *
- * @param html  Raw HTML string potentially containing data-cfemail attributes.
- * @returns     HTML with all cf-email values replaced by decoded email strings.
+ * Puts back the addresses Cloudflare hides from programs, both in the page text
+ * (`data-cfemail` elements) and in links (`/cdn-cgi/l/email-protection#...`).
  */
 export function decodeCfEmails(html: string): string {
-  return html.replace(
-    /data-cfemail="([a-f0-9]+)"/gi,
-    (_, encoded: string) => {
-      try {
-        const key = parseInt(encoded.substring(0, 2), 16);
-        const decoded = (encoded.substring(2).match(/.{2}/g) ?? [])
-          .map((hex: string) => String.fromCharCode(parseInt(hex, 16) ^ key))
-          .join("");
-        // Only return if the decoded string looks like an email
-        if (decoded.includes("@") && decoded.includes(".")) {
-          return decoded;
-        }
-        return `data-cfemail="${encoded}"`; // leave unchanged if decode fails
-      } catch {
-        return `data-cfemail="${encoded}"`; // leave unchanged on error
-      }
-    }
-  );
+  return html
+    .replace(/<(a|span)\b[^>]*\bdata-cfemail="([a-f0-9]+)"[^>]*>[\s\S]*?<\/\1>/gi, (element, _tag, encoded: string) => {
+      const email = decodeCfHex(encoded);
+      return email ? ` ${email} ` : element;
+    })
+    .replace(/\/cdn-cgi\/l\/email-protection#([a-f0-9]+)/gi, (link, encoded: string) => {
+      const email = decodeCfHex(encoded);
+      return email ? `mailto:${email}` : link;
+    });
 }
 
 // ---------------------------------------------------------------------------

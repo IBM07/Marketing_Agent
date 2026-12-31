@@ -15,9 +15,10 @@ interface AgentVote {
 
 /** Guards against made-up quotes: a citation only counts if the page really contains it. */
 export function verifyCitation(citation: string, sourceText: string): boolean {
-  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
-  const quote = plain(String(citation ?? ""));
-  return quote.length > 0 && plain(sourceText).includes(quote);
+  // Words only: models retype dashes and quote marks, and the page text carries Markdown signs.
+  const words = (text: string) => ` ${(text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+  const quote = words(String(citation ?? ""));
+  return quote.trim().length > 0 && words(sourceText).includes(quote);
 }
 
 async function vote(llm: LLMClient, system: string, user: string, sourceText: string): Promise<AgentVote> {
@@ -36,17 +37,20 @@ function runCriteriaAgent(
   userCriteria: string
 ): Promise<AgentVote> {
   const system = `You are a strict B2B lead validator — Criteria Agent.
-Your job: determine if the company described in the text matches the user's stated lead criteria.
+Your job: decide whether the text is the website of a business the user is looking for.
 Rules:
-- Provide an exact verbatim quote from the text to support your decision.
+- The kind of business must match. If the user names a place, the business must be in or serve that place.
+- Directories, articles, marketplaces and lists of other businesses do not match.
+- Ignore wishes the text says nothing about, unless the text contradicts them.
+- Provide one exact verbatim quote from the text, 5 to 25 words in a row, to support your decision.
 - If no supporting quote exists in the text, set value: false.
 - Return ONLY valid JSON matching the schema exactly.`;
 
-  const user = `Criteria: ${userCriteria}
+  const user = `The user is looking for: ${userCriteria}
 
 Source URL: ${sourceUrl}
 Source Text:
-${sourceText.slice(0, 8000)}
+${sourceText.slice(0, 6000)}
 
 Respond with this JSON:
 {
@@ -80,7 +84,7 @@ Rules:
 
   const user = `Source URL: ${sourceUrl}
 Source Text:
-${sourceText.slice(0, 8000)}
+${sourceText.slice(0, 3000)}
 
 Respond with this JSON:
 {
@@ -114,7 +118,7 @@ Rules:
 
   const user = `Source URL: ${sourceUrl}
 Source Text:
-${sourceText.slice(0, 8000)}
+${sourceText.slice(0, 3000)}
 
 Respond with this JSON:
 {

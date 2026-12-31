@@ -27,9 +27,9 @@ const MASK = "••••••••";
 
 const keyFields = [
   { id: "serperApiKey", ready: "serper", name: "Serper", use: "Web search. Required to find leads.", url: "https://serper.dev/api-key" },
-  { id: "cerebrasApiKey", ready: "cerebras", name: "Cerebras", use: "AI, used first. The most generous free plan.", url: "https://cloud.cerebras.ai" },
-  { id: "groqApiKey", ready: "groq", name: "Groq", use: "AI, used second.", url: "https://console.groq.com/keys" },
-  { id: "geminiApiKey", ready: "gemini", name: "Gemini", use: "AI, used last.", url: "https://aistudio.google.com/apikey" },
+  { id: "cerebrasApiKey", ready: "cerebras", name: "Cerebras", use: "AI, used first. Fast, but may ask for payment.", url: "https://cloud.cerebras.ai" },
+  { id: "groqApiKey", ready: "groq", name: "Groq", use: "AI, used second. Free; the easiest to start with.", url: "https://console.groq.com/keys" },
+  { id: "geminiApiKey", ready: "gemini", name: "Gemini", use: "AI, used last. Free.", url: "https://aistudio.google.com/apikey" },
 ] as const;
 
 const fields = [
@@ -164,7 +164,7 @@ export default function SettingsPage() {
       <form onSubmit={saveKeys} noValidate className={section}>
         <div>
           <h2 className="font-display text-xl font-semibold">Search and AI keys</h2>
-          <p className="mt-2 text-sm text-ink-3">You need the Serper key and at least one AI key. Each has a free plan. Keys are stored encrypted, used only for your own runs and never sent back to the browser.</p>
+          <p className="mt-2 text-sm text-ink-3">You need the Serper key and at least one AI key. Serper, Groq and Gemini have a free plan. Keys are stored encrypted, used only for your own runs and never sent back to the browser.</p>
         </div>
         <div className="panel p-5 sm:p-6">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -175,7 +175,7 @@ export default function SettingsPage() {
                     <span className={`h-1.5 w-1.5 ${ready?.[k.ready] ? "bg-signal" : "bg-line-strong"}`} aria-hidden />
                     {k.name}
                   </label>
-                  <a href={k.url} target="_blank" rel="noopener noreferrer" className="text-xs text-signal underline underline-offset-4">Get a free key</a>
+                  <a href={k.url} target="_blank" rel="noopener noreferrer" className="text-xs text-signal underline underline-offset-4">Get a key</a>
                 </div>
                 <input
                   id={k.id}
