@@ -59,9 +59,6 @@ const NOISE_SELECTORS = [
   "source",
   "track",
   "nav",
-  "header",
-  "footer",
-  "aside",
   "[class*='cookie']",
   "[class*='banner']",
   "[class*='popup']",
@@ -72,166 +69,160 @@ const NOISE_SELECTORS = [
   "[id*='modal']",
 ];
 
-/**
- * Fetches a URL, strips HTML noise with Cheerio, converts to Markdown via
- * node-html-markdown, then runs regex extraction.  If regex finds email
- * contacts the LLM call is skipped entirely (zero tokens used).
- * Otherwise falls back through Cerebras → Groq → Gemini.
- */
-export async function extractLeadsFromUrl(
-  llm: LLMClient,
-  url: string,
-  instruction?: string
-): Promise<{
-  data: LeadExtractionPayload;
-  rawMarkdownLength: number;
-  filteredLength: number;
-  filteredText: string; // Task 2.2: Now part of the canonical return type
-} | null> {
+const CONTACT_LINK = /contact|get[-_ ]?in[-_ ]?touch|reach[-_ ]?us|impressum|kontakt/i;
+const ABOUT_LINK = /about|team/i;
+
+/** "name [at] site [dot] com" and similar. Only these need a model to read. */
+const OBFUSCATED_EMAIL = /[\w.+-]+\s*(?:[[({]\s*(?:at|@)\s*[\])}]|\sat\s)\s*[\w-]+\s*(?:[[({]\s*(?:dot|\.)\s*[\])}]|\sdot\s|\.)\s*[a-z]{2,}/i;
+
+interface Page {
+  /** The whole page as text, for judging what the business is. */
+  text: string;
+  /** Only the lines that look like contact details. */
+  contactText: string;
+  /** Pages of the same site that may hold an email address, best first. */
+  contactLinks: string[];
+}
+
+const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+
+async function fetchHtml(url: string): Promise<string | null> {
   try {
-    // -----------------------------------------------------------------------
-    // STEP 1: Fetch raw HTML
-    // -----------------------------------------------------------------------
     const response = await fetch(url, {
-      method: "GET",
       headers: {
         // Appear as a regular browser to avoid bot-detection rejections
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.5",
       },
-      // 5 second timeout — generous but won't stall the batch pipeline
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(8_000),
     });
-
     if (!response.ok) {
       logger.warn(`[EXTRACTION] HTTP ${response.status} for ${url} — skipping`);
       return null;
     }
+    if (!(response.headers.get("content-type") ?? "").includes("text/html")) return null;
+    return await response.text();
+  } catch (error) {
+    logger.warn(`[EXTRACTION] Could not fetch ${url}`, { reason: error instanceof Error ? error.name : "unknown" });
+    return null;
+  }
+}
 
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.includes("text/html")) {
-      logger.info(
-        `[EXTRACTION] Non-HTML content-type (${contentType}) for ${url} — skipping`
-      );
-      return null;
+/** Turns HTML into text, keeping headers and footers: small businesses put their email there. */
+export function readHtml(html: string, url: string): Page {
+  const $ = cheerio.load(decodeCfEmails(html));
+
+  const mailto = new Set<string>();
+  const links = new Map<string, number>();
+  $("a[href]").each((_, el) => {
+    const href = $(el).attr("href") ?? "";
+    if (/^mailto:/i.test(href)) {
+      const address = href.slice(7).split("?")[0];
+      try {
+        mailto.add(decodeURIComponent(address).trim());
+      } catch {
+        mailto.add(address.trim());
+      }
+      return;
     }
+    const label = `${$(el).text()} ${href}`;
+    const rank = CONTACT_LINK.test(label) ? 0 : ABOUT_LINK.test(label) ? 1 : -1;
+    if (rank < 0) return;
+    try {
+      const target = new URL(href, url);
+      target.hash = "";
+      if (/^https?:$/.test(target.protocol) && hostOf(target.href) === hostOf(url) && target.href !== url && !links.has(target.href)) {
+        links.set(target.href, rank);
+      }
+    } catch {
+      // Not a usable link
+    }
+  });
 
-    const rawHtmlOriginal = await response.text();
+  const intro = [$("title").first().text(), $("meta[name='description']").attr("content")].filter(Boolean).join("\n");
+  $(NOISE_SELECTORS.join(", ")).remove();
+  // Markdown escapes signs such as _ and [, which would break addresses like john_doe@site.com.
+  const body = NodeHtmlMarkdown.translate($("body").html() ?? $.html()).replace(/\\([^\w\s]|_)/g, "$1");
 
-    // -----------------------------------------------------------------------
-    // STEP 1b: Cloudflare email decode — unwrap data-cfemail obfuscation
-    // This runs BEFORE Cheerio so decoded emails appear in the DOM text.
-    // Zero latency cost (pure string replacement, no network call).
-    // -----------------------------------------------------------------------
-    const rawHtml = decodeCfEmails(rawHtmlOriginal);
+  return {
+    text: `${intro}\n${body}`.trim(),
+    contactText: [...mailto, extractContactSegments(body)].join("\n").trim(),
+    contactLinks: [...links].sort((a, b) => a[1] - b[1]).map(([link]) => link),
+  };
+}
 
-    // -----------------------------------------------------------------------
-    // STEP 2: Cheerio — remove noise elements, keep meaningful DOM
-    // -----------------------------------------------------------------------
-    const $ = cheerio.load(rawHtml);
-    $(NOISE_SELECTORS.join(", ")).remove();
+/** Addresses on the site's own domain come first: others often belong to a web designer or a partner. */
+function ownDomainFirst(emails: string[], url: string): string[] {
+  const own = (email: string) => (hostOf(url).endsWith(email.split("@")[1]) ? 0 : 1);
+  return [...emails].sort((a, b) => own(a) - own(b));
+}
 
-    // Grab the cleaned inner HTML of the body (or whole doc if no body)
-    const cleanedHtml = $("body").html() ?? $.html();
+export interface ExtractedPage {
+  data: LeadExtractionPayload;
+  /** Where the contact details were found. */
+  url: string;
+  /** What the site says about itself, for checking the lead. */
+  pageText: string;
+}
 
-    // -----------------------------------------------------------------------
-    // STEP 3: Convert cleaned HTML → Markdown
-    // -----------------------------------------------------------------------
-    const rawMarkdown = NodeHtmlMarkdown.translate(cleanedHtml);
+/**
+ * Looks for an email address on a page and, if there is none, on the site's contact and
+ * about pages. Pattern matching does the work; a model is asked only to read addresses
+ * that are written out to hide them from programs.
+ */
+export async function extractLeadsFromUrl(llm: LLMClient, url: string, instruction?: string): Promise<ExtractedPage | null> {
+  try {
+    const html = await fetchHtml(url);
+    let first = html ? readHtml(html, url) : null;
+    if (!first || first.contactText.length < 50) {
+      const rendered = await fetchWithBrowserless(url);
+      if (rendered) first = readHtml(rendered, url);
+    }
+    if (!first) return null;
 
-    // -----------------------------------------------------------------------
-    // STEP 4: Filter markdown down to contact-signal lines only
-    // -----------------------------------------------------------------------
-    let filteredText = extractContactSegments(rawMarkdown);
-
-    logger.info(
-      `[EXTRACTION] ${url} — raw: ${rawMarkdown.length} chars → filtered: ${filteredText.length} chars`
-    );
-
-    // -----------------------------------------------------------------------
-    // STEP 4b: Browserless fallback for JS-rendered SPAs
-    // Triggered when the standard fetch yields < 50 chars of contact-signal
-    // text — a strong indicator the page body was empty (React/Vue SPA).
-    // -----------------------------------------------------------------------
-    if (filteredText.length < 50) {
-      const browserlessHtml = await fetchWithBrowserless(url);
-      if (browserlessHtml) {
-        const $bl = cheerio.load(browserlessHtml);
-        $bl(NOISE_SELECTORS.join(", ")).remove();
-        const cleanedBrowserlessHtml = $bl("body").html() ?? $bl.html();
-        const browserlessMarkdown = NodeHtmlMarkdown.translate(cleanedBrowserlessHtml);
-        const browserlessFiltered = extractContactSegments(browserlessMarkdown);
-
-        logger.info(
-          `[BROWSERLESS] ${url} — raw: ${browserlessMarkdown.length} chars → filtered: ${browserlessFiltered.length} chars`
-        );
-
-        if (browserlessFiltered.length > filteredText.length) {
-          filteredText = browserlessFiltered;
-        }
+    const pages = [{ url, page: first }];
+    if (!regexExtractContacts(first.contactText).foundContacts) {
+      for (const link of first.contactLinks.slice(0, 2)) {
+        const more = await fetchHtml(link);
+        if (!more) continue;
+        const page = readHtml(more, link);
+        pages.push({ url: link, page });
+        if (regexExtractContacts(page.contactText).foundContacts) break;
       }
     }
 
-    if (filteredText.length < 10) {
-      logger.info(
-        `[EXTRACTION] Skipping ${url} — no contact signals found after filtering (including Browserless fallback)`
-      );
-      return null;
-    }
+    // The first page leads, because it says most about what the business is.
+    const pageText = pages.map(({ page }) => page.text.slice(0, 6000)).join("\n\n");
 
-    // -----------------------------------------------------------------------
-    // STEP 5: Regex extraction — fast, free, zero tokens
-    // -----------------------------------------------------------------------
-    const regexResult = regexExtractContacts(filteredText);
-
-    if (regexResult.foundContacts) {
-      logger.info(
-        `[EXTRACTION] Regex extracted ${regexResult.emails.length} email(s) from ${url} — LLM skipped`
-      );
-
-      // Build a structured payload directly from regex results
-      const contacts = regexResult.emails.map((email) => ({
+    for (const { url: source, page } of pages) {
+      const { emails, phones } = regexExtractContacts(page.contactText);
+      if (emails.length === 0) continue;
+      const contacts = ownDomainFirst(emails, source).map((email, i) => ({
         name: "Unknown",
         email,
-        phone: null as string | null,
+        phone: i === 0 ? phones[0] ?? null : null,
         role: "Unknown",
       }));
-
-      // Attach any phones found to the first contact (best-effort enrichment)
-      if (regexResult.phones.length > 0 && contacts.length > 0) {
-        contacts[0].phone = regexResult.phones[0];
-      }
-
-      return {
-        data: {
-          companyName: new URL(url).hostname.replace(/^www\./, ""),
-          summary: "Extracted via local regex (no LLM required).",
-          contacts,
-        },
-        rawMarkdownLength: rawMarkdown.length,
-        filteredLength: filteredText.length,
-        filteredText, // Task 2.2: Include in regex return path
-      };
+      return { data: { companyName: hostOf(source), summary: "", contacts }, url: source, pageText };
     }
 
-    // -----------------------------------------------------------------------
-    // STEP 6: LLM fallback — Cerebras → Groq → Gemini
-    // -----------------------------------------------------------------------
+    const hidden = pages.find(({ page }) => OBFUSCATED_EMAIL.test(page.contactText));
+    if (!hidden) return null;
+
     const structurePrompt = `
       You are an elite B2B data extraction agent. Parse the following unstructured markdown text and extract all leads matching the instruction.
-      
+
       Instruction: "${instruction || "Isolate all founders, executive leads, and distinct business contact emails."}"
-      
+
       RULES:
-      - Extract EVERY email address you can find in the text. Do NOT skip any.
+      - Email addresses may be written out, such as "name [at] site [dot] com". Return them in normal form.
       - If you find an email but no name, use "Unknown" as the name.
       - If you find an email but no role, use "Unknown" as the role.
       - Do NOT invent or hallucinate emails that are not in the text.
       - Return an empty contacts array if there are genuinely no emails in the text.
-      
+
       Output format must strictly match this exact JSON schema:
       {
         "companyName": "Standard Company Name or Unknown",
@@ -246,22 +237,10 @@ export async function extractLeadsFromUrl(
         ]
       }
     `;
-
-    const result = await llm.json<LeadExtractionPayload>(structurePrompt, filteredText);
-
-    return {
-      data: result,
-      rawMarkdownLength: rawMarkdown.length,
-      filteredLength: filteredText.length,
-      filteredText, // Task 2.2: Include in LLM return path
-    };
+    const data = await llm.json<LeadExtractionPayload>(structurePrompt, hidden.page.contactText.slice(0, 8000));
+    return { data, url: hidden.url, pageText };
   } catch (error: unknown) {
-    // AbortError = request timed out — expected for slow/blocked sites
-    if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
-      logger.warn(`[EXTRACTION] Timeout fetching ${url} — skipping`);
-    } else {
-      logger.error(`[EXTRACTION_ERROR] Failed on ${url}:`, error);
-    }
+    logger.error(`[EXTRACTION_ERROR] Failed on ${url}:`, error);
     return null;
   }
 }

@@ -23,7 +23,7 @@ export class LLMUnavailableError extends Error {
     super(
       {
         no_keys: "No AI key is set. Add a Cerebras, Groq or Gemini key in Settings.",
-        auth: "Your AI key was rejected. Check it in Settings.",
+        auth: "Your AI key was rejected or has no credit left. Check it in Settings, or add another provider.",
         rate_limit: "Your AI provider's rate limit was reached. Wait a while, or add a second provider in Settings.",
         other: "The AI providers did not respond. Try again in a few minutes.",
       }[kind]
@@ -81,7 +81,7 @@ const callGemini: Call = async (key, system, user, { temperature, timeoutMs }) =
 function classify(err: unknown): Failure {
   const status = (err as { status?: number })?.status;
   if (status === 429) return "rate_limit";
-  if (status === 401 || status === 403) return "auth";
+  if (status === 401 || status === 402 || status === 403) return "auth";
   // Gemini reports a bad key as a 400.
   if (status === 400 && /api key/i.test(String((err as Error).message))) return "auth";
   return "other";

@@ -8,7 +8,7 @@ import { extractLeadsFromUrl } from "../scraper/extractor";
 export interface PageWithLeads {
   url: string;
   leadIds: string[];
-  /** The contact-related text of the page, kept so validation need not fetch it again. */
+  /** What the site says about itself, kept so validation need not fetch it again. */
   text: string;
 }
 
@@ -56,7 +56,7 @@ export async function extractPage(llm: LLMClient, { jobId, workspaceId, url, cri
           prospectName: contact.name || "Prospect",
           phone: contact.phone || null,
           role: contact.role || "Unknown",
-          scrapedFromUrl: url,
+          scrapedFromUrl: result.url,
           pipelineJobId: jobId,
         },
       });
@@ -66,5 +66,5 @@ export async function extractPage(llm: LLMClient, { jobId, workspaceId, url, cri
     }
   }
 
-  return leadIds.length > 0 ? { url, leadIds, text: result.filteredText.slice(0, 8000) } : null;
+  return leadIds.length > 0 ? { url: result.url, leadIds, text: result.pageText.slice(0, 8000) } : null;
 }

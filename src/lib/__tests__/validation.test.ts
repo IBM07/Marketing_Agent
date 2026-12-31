@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { LLMUnavailableError, type LLMClient } from "../ai/client";
-import { validatePage } from "../pipeline/validation";
+import { validatePage, verifyCitation } from "../pipeline/validation";
 
 const page = "We are a family-run\n dental clinic in East Austin.";
 const vote = (passed: boolean, citation = "") => ({ passed, citations: [{ field: "f", value: true, citation, source: "", confidence: 0.8 }] });
@@ -32,5 +32,15 @@ describe("validatePage", () => {
 
   it("passes a rate limit on, so the step can wait and try again", async () => {
     await expect(run(llm(new LLMUnavailableError("rate_limit")))).rejects.toMatchObject({ kind: "rate_limit" });
+  });
+});
+
+describe("verifyCitation", () => {
+  it("ignores typography, but not wording", () => {
+    const text = "**Tech Ridge** is a local, family-owned office. We're here since 2011.";
+    expect(verifyCitation("a local, family\u2011owned office", text)).toBe(true);
+    expect(verifyCitation("We\u2019re here since 2011", text)).toBe(true);
+    expect(verifyCitation("a local, award-winning office", text)).toBe(false);
+    expect(verifyCitation("...", text)).toBe(false);
   });
 });

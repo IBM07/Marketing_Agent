@@ -6,7 +6,7 @@ Describe who you want to reach in one sentence. HyperDrive searches the live web
 
 ## Use the live app
 
-You bring your own keys, so your usage and your data stay yours. All of these have a free plan.
+You bring your own keys, so your usage and your data stay yours. Serper, Groq and Gemini have a free plan.
 
 | Key | What it does | Where to get it |
 | --- | --- | --- |

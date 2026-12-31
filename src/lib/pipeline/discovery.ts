@@ -105,7 +105,7 @@ export async function discover(keys: ProviderKeys, prompt: string): Promise<Disc
   let failed = 0;
   for (const query of plan.searchQueries) {
     try {
-      (await searchWeb(keys.serper, query, 100)).forEach((url) => found.add(url));
+      (await searchWeb(keys.serper, query)).forEach((url) => found.add(url));
     } catch (err) {
       if (err instanceof SerperKeyError) return { ok: false, message: err.message };
       failed++;
