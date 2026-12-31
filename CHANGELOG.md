@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.0] - 2026-12-31
+
+### Added
+- Runs on Vercel's free plan. Searches and campaign sends are now Vercel Workflows, so they carry on after the browser is closed.
+- Each user adds their own Serper, AI and email keys in Settings. Keys are stored encrypted.
+- Failed emails show the reason, and Resend campaigns have a "Refresh status" button.
+- Per-user limits: one running search, and `DAILY_SEARCH_LIMIT` searches in 24 hours.
+
+### Changed
+- Redis, BullMQ and the separate worker process are gone. Self-hosting needs only PostgreSQL.
+- Groq now uses `openai/gpt-oss-120b` and Gemini `gemini-3.5-flash-lite`; the previous Groq models were shut down.
+- A lead is verified only if a quote supporting it really appears on its page.
+
+### Fixed
+- Database migrations now create every table. Before, only `prisma db push` worked.
+- A search could be started in another user's workspace.
+
+### Upgrading a self-hosted install
+If you created your database with `prisma db push`, start from a new one, or mark the old migrations as applied with `npx prisma migrate resolve`, before running `npm run db:setup`.
+
 ## [0.1.0] — 2026-06-14
 
 ### Added

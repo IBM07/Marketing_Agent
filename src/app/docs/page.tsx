@@ -1,48 +1,61 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import SiteNav from "@/components/marketing/SiteNav";
 import SiteFooter from "@/components/marketing/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Documentation | HyperDrive AI",
-  description: "Install HyperDrive AI, configure it, run your first search and send your first campaign.",
+  description: "Use HyperDrive AI with your own keys, or run your own copy. Setup, first campaign and troubleshooting.",
 };
 
 const REPO = "https://github.com/IBM07/Marketing_Agent";
 
 const sections = [
-  { id: "requirements", title: "Requirements" },
-  { id: "docker", title: "Run with Docker" },
-  { id: "local", title: "Run locally" },
-  { id: "environment", title: "Environment" },
+  { id: "live", title: "Use it here" },
   { id: "first-campaign", title: "Your first campaign" },
   { id: "verification", title: "What verified means" },
-  { id: "webhooks", title: "Webhooks and cron" },
+  { id: "docker", title: "Run your own with Docker" },
+  { id: "local", title: "Run your own without Docker" },
+  { id: "update", title: "Update your copy" },
+  { id: "environment", title: "Settings for your copy" },
   { id: "troubleshooting", title: "Troubleshooting" },
   { id: "compliance", title: "Responsible use" },
 ];
 
+const keys = [
+  ["Serper", "Required to find leads", "Web search.", [["Get a key", "https://serper.dev/api-key"]]],
+  [
+    "Cerebras, Groq or Gemini",
+    "One is required",
+    "The AI that plans searches, checks leads and writes your email. Adding a second one means fewer rate limits.",
+    [["Cerebras", "https://cloud.cerebras.ai"], ["Groq", "https://console.groq.com/keys"], ["Gemini", "https://aistudio.google.com/apikey"]],
+  ],
+  [
+    "SMTP or Resend",
+    "Required to send",
+    "With Gmail, use smtp.gmail.com, port 465 and an app password. Resend needs a domain you own.",
+    [["Gmail app password", "https://myaccount.google.com/apppasswords"], ["Resend", "https://resend.com/api-keys"]],
+  ],
+] as const;
+
 const env = [
-  ["DATABASE_URL", "Required", "PostgreSQL connection string. Set for you by Docker Compose."],
-  ["REDIS_URL", "Required", "Queue broker for the search pipeline. Set for you by Docker Compose."],
-  ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY", "Required", "Sign-in, from the Clerk dashboard."],
-  ["SERPER_API_KEY", "Required", "Web search, from serper.dev."],
-  ["GROQ_API_KEY", "Required", "Primary language model key. Add more with GROQ_API_KEYS, comma separated."],
-  ["ENCRYPTION_KEY", "Required", "64 hex characters. Encrypts stored mail passwords and keys."],
-  ["CRON_SECRET", "Required", "Protects the /api/cron endpoints."],
-  ["NEXT_PUBLIC_APP_URL", "Required", "The address people use to reach your install."],
-  ["CEREBRAS_API_KEY, GEMINI_API_KEY", "Optional", "Extra model providers for rotation and fallback."],
-  ["RESEND_API_KEY, RESEND_FROM_EMAIL", "Optional", "Platform sender. Users can set SMTP in Settings instead."],
-  ["BROWSERLESS_URL", "Optional", "Headless Chromium for pages that render with JavaScript."],
-  ["DAILY_EMAIL_LIMIT", "Optional", "Emails per day across campaigns. Defaults to 1000."],
+  ["DATABASE_URL", "Required", "PostgreSQL address. Docker Compose sets it for you."],
+  ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY", "Required", "Sign-in. Both are on the API keys page of your Clerk application."],
+  ["ENCRYPTION_KEY", "Required", "Protects saved keys and mail passwords."],
+  ["CRON_SECRET", "Required", "Protects the daily job."],
+  ["NEXT_PUBLIC_APP_URL", "Required", "The address people open. Unsubscribe links use it."],
+  ["DAILY_SEARCH_LIMIT", "Optional", "Searches per user in 24 hours. Defaults to 5."],
+  ["DAILY_EMAIL_LIMIT", "Optional", "Emails per user per day. Defaults to 1000."],
 ];
 
 const problems = [
-  ["Jobs are queued but no leads appear", "The worker is not running. Start it with npm run worker:dev, or docker compose up worker."],
-  ["Queue connection errors", "Redis is down or REDIS_URL is missing."],
-  ["Database errors on startup", "The database is unreachable or the schema is not applied. Run npx prisma db push, then npx prisma generate."],
-  ["Sign-in lands on an error page", "Add your address to the allowed origins in Clerk and make NEXT_PUBLIC_APP_URL match it."],
-  ["Searches fail at once with a circuit breaker error", "Serper.dev failed three times in a row. The circuit resets within 5 minutes. Check your key."],
-  ["Health check shows a database error", "PostgreSQL may still be starting. Wait a minute and retry."],
+  ["Serper rejected your key", "The key is wrong, or its free credits are used up."],
+  ["Your AI provider's rate limit was reached", "Wait a while, or add a second AI provider in Settings."],
+  ["Leads were found but are not verified", "The AI quota ran out before checking finished. The leads are saved and can still be used."],
+  ["Few leads were found", "Some sites need JavaScript or block automated reading. Try a broader description. The Docker version includes a browser for such sites."],
+  ["Gmail rejects the login", "Use an app password, not your normal password, with port 465."],
+  ["Resend only delivers to my own address", "Verify a domain in Resend, then use an address on it as Sender Email."],
+  ["My own copy shows a database error", "Check DATABASE_URL, then run npx prisma migrate deploy."],
 ];
 
 function Code({ children }: { children: string }) {
@@ -81,40 +94,81 @@ export default function DocsPage() {
         </aside>
 
         <div className="min-w-0 max-w-[72ch]">
-          <h1 className="font-display text-h1 font-semibold">Documentation</h1>
+          <h1 className="font-display text-h1 font-semibold">Guide</h1>
           <p className="mt-4 text-ink-2">
-            HyperDrive AI is self-hosted and MIT licensed. This page covers installing it and running your first campaign. The full reference is in the{" "}
-            <a href={`${REPO}#readme`} target="_blank" rel="noopener noreferrer" className="text-signal underline underline-offset-4">README</a>.
+            Use HyperDrive AI here with your own keys, or run a copy on your computer. It is free, and the code is on{" "}
+            <a href={REPO} target="_blank" rel="noopener noreferrer" className="text-signal underline underline-offset-4">GitHub</a>.
           </p>
 
           <div className="mt-10">
-            <Section id="requirements">
-              <ul className="list-disc space-y-1 pl-5">
-                <li>Node.js 20 or newer, or Docker with Docker Compose</li>
-                <li>A Clerk account, a Serper.dev key and a Groq key</li>
-                <li>Optional: Cerebras, Gemini and Resend keys</li>
-              </ul>
+            <Section id="live">
+              <p>There is nothing to install. <Link href="/sign-up" className="text-signal underline underline-offset-4">Sign up</Link>, open Settings, and add these keys. All of them have a free plan.</p>
+              <dl className="panel divide-y divide-line">
+                {keys.map(([name, need, use, links]) => (
+                  <div key={name} className="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-5">
+                    <dt className="font-semibold text-ink">
+                      {name}
+                      <span className="label mt-1 block">{need}</span>
+                    </dt>
+                    <dd className="text-sm">
+                      {use}
+                      <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                        {links.map(([label, url]) => (
+                          <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="text-signal underline underline-offset-4">{label}</a>
+                        ))}
+                      </span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p>Keys are stored encrypted, used only for your own runs, and can be removed at any time. This site has room for about 100 users. If sign-up is full, run your own copy.</p>
+            </Section>
+
+            <Section id="first-campaign">
+              <ol className="list-decimal space-y-2 pl-5">
+                <li><strong>Describe your audience.</strong> Open New Campaign and write one sentence, such as &quot;independent dental clinics in Austin&quot;. You can also upload a CSV or Excel file of addresses.</li>
+                <li><strong>Let it run.</strong> A search takes a few minutes. You can close the page and come back.</li>
+                <li><strong>Draft.</strong> Name the campaign, describe your offer, then edit the subject and body.</li>
+                <li><strong>Send.</strong> Emails go out in the background, each with its own unsubscribe link. Anything over the daily limit is sent on the following days.</li>
+              </ol>
+              <p>Every contact found by a search is included when you send, verified or not. Check the Leads screen first if you want to review them.</p>
+            </Section>
+
+            <Section id="verification">
+              <p>Three AI agents read each lead against the page it came from. <strong>Criteria</strong> and <strong>Quality</strong> decide whether it passes. <strong>Intent</strong> only adds to the score.</p>
+              <p>The quote that supports a lead must appear word for word on the page, or the answer counts as no. If no AI provider is available, the lead stays unverified.</p>
             </Section>
 
             <Section id="docker">
-              <p>One command starts PostgreSQL, Redis, the migration job, the web app, the worker and Browserless.</p>
+              <p>Install <a href="https://git-scm.com/downloads" className="text-signal underline underline-offset-4">Git</a> and <a href="https://www.docker.com/products/docker-desktop/" className="text-signal underline underline-offset-4">Docker Desktop</a>, and create a free <a href="https://dashboard.clerk.com" className="text-signal underline underline-offset-4">Clerk</a> application for sign-in. Then download the project:</p>
               <Code>{`git clone ${REPO}.git
 cd Marketing_Agent
-cp .env.example .env    # fill in the keys
-docker compose up --build -d`}</Code>
-              <p>Use <strong>--build</strong> after any change to <code className="font-mono text-sm">.env</code>: the public Clerk key is built into the browser bundle.</p>
-              <p>Then check <code className="font-mono text-sm">http://localhost:3000/api/health</code>.</p>
+cp .env.example .env`}</Code>
+              <p>Open <code className="font-mono text-sm">.env</code> in a text editor. Fill in the two Clerk keys, <code className="font-mono text-sm">ENCRYPTION_KEY</code> and <code className="font-mono text-sm">CRON_SECRET</code>. Then start everything:</p>
+              <Code>{`docker compose up --build -d`}</Code>
+              <p>Open <strong>http://localhost:3000</strong>, sign up, and add your keys in Settings.</p>
             </Section>
 
             <Section id="local">
+              <p>Install Git and <a href="https://nodejs.org" className="text-signal underline underline-offset-4">Node.js</a> 22.13 or newer. You also need a Clerk application and a PostgreSQL database; <a href="https://neon.tech" className="text-signal underline underline-offset-4">Neon</a> has a free one.</p>
+              <Code>{`git clone ${REPO}.git
+cd Marketing_Agent
+npm install
+cp .env.example .env`}</Code>
+              <p>Fill in <code className="font-mono text-sm">.env</code>, including <code className="font-mono text-sm">DATABASE_URL</code>. Then create the tables and start the app:</p>
+              <Code>{`npx prisma migrate deploy
+npm run dev`}</Code>
+            </Section>
+
+            <Section id="update">
+              <p>Download the latest version from the project folder:</p>
+              <Code>{`git pull`}</Code>
+              <p>Then restart. With Docker:</p>
+              <Code>{`docker compose up --build -d`}</Code>
+              <p>Without Docker:</p>
               <Code>{`npm install
-cp .env.example .env.local
-docker run -p 6379:6379 redis:alpine   # separate terminal
-npx prisma generate
-npx prisma db push
-npm run dev
-npm run worker:dev                     # separate terminal`}</Code>
-              <p><strong>The worker must run alongside the web app.</strong> Without it, searches are queued and never executed.</p>
+npx prisma migrate deploy
+npm run dev`}</Code>
             </Section>
 
             <Section id="environment">
@@ -129,31 +183,9 @@ npm run worker:dev                     # separate terminal`}</Code>
                   </div>
                 ))}
               </dl>
-              <p>Generate the two secrets with:</p>
+              <p>Make <code className="font-mono text-sm">ENCRYPTION_KEY</code> and <code className="font-mono text-sm">CRON_SECRET</code> by running this twice:</p>
               <Code>{`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`}</Code>
-            </Section>
-
-            <Section id="first-campaign">
-              <ol className="list-decimal space-y-2 pl-5">
-                <li><strong>Settings.</strong> Add your SMTP details and sender address, unless the server has a Resend key.</li>
-                <li><strong>New campaign.</strong> Describe who you want to reach in one sentence, or upload a CSV or Excel file of addresses.</li>
-                <li><strong>Watch the run.</strong> Pages are found, read and turned into leads. Verification continues in the background.</li>
-                <li><strong>Draft.</strong> Name the campaign, describe the audience and offer, then edit the generated subject and body.</li>
-                <li><strong>Send.</strong> If the daily limit is reached the campaign is marked partial and resumes through the cron job.</li>
-              </ol>
-              <p>Every recipient found by a run is included when you send, verified or not. Check the Leads screen if you want to review them first.</p>
-            </Section>
-
-            <Section id="verification">
-              <p>Three agents read each lead against the text of the page it came from. <strong>Criteria</strong> and <strong>Quality</strong> decide whether it passes. <strong>Intent</strong> only adds to the score.</p>
-              <p>Every quote an agent cites must appear word for word in the source, or the answer counts as no. If the Quality agent cannot run, Criteria decides alone. If no model is reachable, the lead is left unverified rather than rejected.</p>
-            </Section>
-
-            <Section id="webhooks">
-              <p>Local and Docker installs need no webhooks: users are created on first sign-in and delivery status is polled every 5 minutes. Public installs can add <code className="font-mono text-sm">/api/webhook/clerk</code> and <code className="font-mono text-sm">/api/webhooks/resend</code>.</p>
-              <p>Run this once a day to resume campaigns paused by the daily limit:</p>
-              <Code>{`curl -H "Authorization: Bearer <YOUR_CRON_SECRET>" \\
-  http://localhost:3000/api/cron/resume-campaigns`}</Code>
+              <p>Without Node.js, <code className="font-mono text-sm">openssl rand -hex 32</code> does the same. The <a href={`${REPO}#readme`} target="_blank" rel="noopener noreferrer" className="text-signal underline underline-offset-4">README</a> covers the rest, including putting your own copy on Vercel.</p>
             </Section>
 
             <Section id="troubleshooting">
@@ -168,7 +200,7 @@ npm run worker:dev                     # separate terminal`}</Code>
             </Section>
 
             <Section id="compliance">
-              <p>You are responsible for how you use your install. Follow each site&apos;s terms and robots.txt when collecting data, and follow CAN-SPAM, GDPR and local anti-spam law when you email. Get consent where the law requires it and honour every opt-out.</p>
+              <p>You are responsible for how you use HyperDrive AI. Follow each site&apos;s terms and robots.txt when collecting data, and follow CAN-SPAM, GDPR and local anti-spam law when you email. Get consent where the law requires it and honour every opt-out.</p>
             </Section>
           </div>
         </div>
