@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, ErrorInfo, ReactNode } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 
 interface Props {
   children?: ReactNode;
@@ -33,19 +33,10 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center bg-card/10 rounded-lg border border-card-border/50">
-          <AlertTriangle className="w-12 h-12 text-destructive mb-4" />
-          <h2 className="text-xl font-semibold mb-2">Something went wrong</h2>
-          <p className="text-muted-foreground mb-6 max-w-md">
-            An unexpected error occurred. We&apos;ve been notified and are looking into it.
-          </p>
-          <button
-            onClick={() => this.setState({ hasError: false, error: undefined })}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Try again
-          </button>
+        <div role="alert" className="panel flex min-h-[400px] flex-col items-center justify-center p-8 text-center">
+          <h2 className="font-display text-xl font-semibold">Something went wrong</h2>
+          <p className="mb-6 mt-2 max-w-md text-sm text-ink-2">An unexpected error occurred in this part of the page.</p>
+          <Button onClick={() => this.setState({ hasError: false, error: undefined })}>Try again</Button>
         </div>
       );
     }

@@ -1,119 +1,59 @@
+import { timingSafeEqual } from "crypto";
+import { start } from "workflow/api";
 import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { dispatchEmailBatch } from "@/lib/mail/dispatcher";
-import { getDailyEmailLimit } from "@/lib/mail/providerLimits";
+import { getQuota } from "@/lib/mail/quota";
+import { refreshStatuses } from "@/lib/mail/status";
+import { sendCampaign } from "@/workflows/send-campaign";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
+function authorized(req: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const given = Buffer.from(req.headers.get("authorization") ?? "");
+  const expected = Buffer.from(`Bearer ${secret}`);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/** Runs once a day: resumes campaigns that hit the daily limit, then checks delivery reports. */
 export async function GET(req: Request) {
-  // 1. Security: validate CRON_SECRET
-  const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new Response("Unauthorized", { status: 401 });
-  }
+  if (!authorized(req)) return new Response("Unauthorized", { status: 401 });
 
-  // 2. Find PARTIAL campaigns that are not deleted
-  const partialCampaigns = await prisma.campaign.findMany({
+  const campaigns = await prisma.campaign.findMany({
     where: { status: "PARTIAL", deletedAt: null },
-    include: { workspace: { include: { user: true } } },
+    include: { workspace: { select: { userId: true } } },
+    orderBy: { updatedAt: "asc" },
   });
 
-  const results = [];
+  let resumed = 0;
+  for (const campaign of campaigns) {
+    try {
+      const { remaining } = await getQuota(campaign.workspace.userId);
+      if (remaining === 0) continue;
 
-  for (const campaign of partialCampaigns) {
-    const dbUser = campaign.workspace.user;
-
-    // 3. Check user's quota for today
-    const startOfToday = new Date();
-    startOfToday.setUTCHours(0, 0, 0, 0);
-    const emailsSentToday = await prisma.emailLog.count({
-      where: {
-        campaign: { workspace: { userId: dbUser.id } },
-        status: { notIn: ["PENDING", "FAILED", "QUOTA_EXCEEDED"] },
-        sentAt: { gte: startOfToday },
-      },
-    });
-    const remaining = Math.max(0, getDailyEmailLimit() - emailsSentToday);
-
-    if (remaining === 0) {
-      results.push({ campaignId: campaign.id, skipped: "no quota" });
-      continue;
-    }
-
-    // 4. Fetch QUOTA_EXCEEDED logs for this campaign
-    const quotaLogs = await prisma.emailLog.findMany({
-      where: { campaignId: campaign.id, status: "QUOTA_EXCEEDED" },
-      take: remaining, // CRITICAL: slice to remaining quota
-    });
-
-    if (quotaLogs.length === 0) {
-      // Edge case: no quota logs but status is PARTIAL — fix it
-      await prisma.campaign.update({ where: { id: campaign.id }, data: { status: "ACTIVE" } });
-      continue;
-    }
-
-    // 5. Filter out anyone who unsubscribed since original send
-    const unsubscribed = await prisma.unsubscribe.findMany({
-      where: {
-        workspaceId: campaign.workspaceId,
-        email: { in: quotaLogs.map(l => l.recipient.toLowerCase()) },
-      },
-      select: { email: true },
-    });
-    const unsubEmails = new Set(unsubscribed.map(u => u.email));
-    const logsToSend = quotaLogs.filter(l => !unsubEmails.has(l.recipient.toLowerCase()));
-
-    // Mark unsubscribed as FAILED (they won't be sent)
-    const unsubLogIds = quotaLogs.filter(l => unsubEmails.has(l.recipient.toLowerCase())).map(l => l.id);
-    if (unsubLogIds.length > 0) {
-      await prisma.emailLog.updateMany({ where: { id: { in: unsubLogIds } }, data: { status: "FAILED" } });
-    }
-
-    // 6. Resolve mail config
-    const userMailConfig = {
-      smtpHost: dbUser.smtpHost, smtpPort: dbUser.smtpPort,
-      smtpUser: dbUser.smtpUser, smtpPassword: dbUser.smtpPassword,
-      senderEmail: dbUser.senderEmail, senderName: dbUser.senderName,
-      resendApiKey: dbUser.resendApiKey,
-    };
-
-    // 7. Send the resumed emails
-    const sendResults = await dispatchEmailBatch(
-      userMailConfig,
-      logsToSend.map(l => ({ recipient: l.recipient, subject: l.subject, htmlContent: l.content }))
-    );
-
-    // 8. Update each EmailLog status
-    const isSmtpSend = !!(userMailConfig.smtpHost && userMailConfig.smtpUser && !userMailConfig.resendApiKey);
-    for (let i = 0; i < sendResults.length; i++) {
-      const result = sendResults[i];
-      const log = logsToSend[i];
-      await prisma.emailLog.update({
-        where: { id: log.id },
-        data: {
-          status: result.success ? "SENT" : "FAILED",
-          sentAt: result.success ? new Date() : null,
-          resendId: result.success && !isSmtpSend ? result.messageId ?? null : null,
-          smtpMessageId: result.success && isSmtpSend ? result.messageId ?? null : null,
-        },
+      const waiting = await prisma.emailLog.findMany({
+        where: { campaignId: campaign.id, status: "QUOTA_EXCEEDED" },
+        select: { id: true },
+        orderBy: { createdAt: "asc" },
+        take: remaining,
       });
+      const ids = waiting.map((l) => l.id);
+      await prisma.emailLog.updateMany({ where: { id: { in: ids } }, data: { status: "PENDING", sentAt: null } });
+      try {
+        await start(sendCampaign, [campaign.id]);
+      } catch (err) {
+        await prisma.emailLog.updateMany({ where: { id: { in: ids } }, data: { status: "QUOTA_EXCEEDED" } });
+        throw err;
+      }
+      resumed++;
+    } catch (err) {
+      logger.error(`[CRON] Could not resume campaign ${campaign.id}`, err);
     }
-
-    // 9. Check if any QUOTA_EXCEEDED logs remain
-    const remainingQuotaCount = await prisma.emailLog.count({
-      where: { campaignId: campaign.id, status: "QUOTA_EXCEEDED" },
-    });
-
-    if (remainingQuotaCount === 0) {
-      // All emails resolved — SMTP = COMPLETED immediately, Resend = ACTIVE (webhooks drive COMPLETED)
-      const finalStatus = isSmtpSend ? "COMPLETED" : "ACTIVE";
-      await prisma.campaign.update({ where: { id: campaign.id }, data: { status: finalStatus } });
-    }
-    // Else: still has QUOTA_EXCEEDED → stays PARTIAL for tomorrow's cron
-
-    results.push({ campaignId: campaign.id, sent: sendResults.filter(r => r.success).length });
-    logger.info(`[CRON] Resumed campaign ${campaign.id}: sent ${sendResults.filter(r => r.success).length}`);
   }
 
-  return Response.json({ success: true, results });
+  const updated = await refreshStatuses({ limit: 300 });
+  logger.info("[CRON] Done", { resumed, updated });
+  return Response.json({ success: true, resumed, updated });
 }

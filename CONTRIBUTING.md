@@ -31,7 +31,7 @@ To run the project locally, please refer to the "Getting Started" section in the
 - We use **Prettier** for code formatting.
 
 ### Architecture Guidelines
-- **API Routes:** Use the `withApiHandler` utility in `src/lib/api-handler.ts` for all Next.js API routes to ensure consistent error handling and standard responses.
+- **API Routes:** Use the `apiHandler` utility in `src/lib/api-handler.ts` for all Next.js API routes to ensure consistent error handling and standard responses.
 - **Database:** Do not write raw SQL unless absolutely necessary. Use the Prisma client (`src/lib/prisma.ts`). If you change the schema, ensure you run `npx prisma generate`.
 - **UI Components:** We rely on Tailwind CSS and Framer Motion. Ensure new components are fully responsive and support both light and dark mode contexts where applicable.
 

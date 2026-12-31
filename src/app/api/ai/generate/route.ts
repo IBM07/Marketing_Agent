@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { LLMClient, LLMUnavailableError } from "@/lib/ai/client";
+import { hasAiKey, resolveKeys } from "@/lib/keys";
+import { getOrCreateWorkspace } from "@/lib/workspace";
 import { rateLimiter } from "@/lib/rate-limit";
 import { z } from "zod";
 import { apiHandler } from "@/lib/api-handler";
@@ -9,12 +12,7 @@ const GenerateSchema = z.object({
   prompt: z.string().min(1, "Prompt is required").max(2000, "Prompt must be less than 2000 characters"),
   goal: z.enum(["Lead Gen", "Brand Awareness", "Product Launch"]).optional().default("Lead Gen"),
   productName: z.string().optional().default("Your Product"),
-  model: z.string().optional().default("llama-3.3-70b-versatile"),
 });
-
-// Simple in-memory cache for 5-minute TTL
-const promptCache = new Map<string, { result: unknown; timestamp: number }>();
-const CACHE_TTL = 5 * 60 * 1000;
 
 function getSystemPrompt(goal: string, productName: string) {
   const basePrompt = `You are the world's highest-paid, most precise copywriter and behavioral psychologist. You write with the sharp, zero-fluff confidence of a visionary.
@@ -69,89 +67,25 @@ export const POST = apiHandler(async (req: Request) => {
     throw new ValidationError("Validation failed", "VALIDATION_ERROR");
   }
 
-  const { prompt, goal, productName, model } = validation.data;
-
-  // Check Cache
-  const cacheKey = `${goal}:${productName}:${prompt}:${model}`;
-  const cached = promptCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    return NextResponse.json(cached.result);
+  const { prompt, goal, productName } = validation.data;
+  const { user } = await getOrCreateWorkspace(userId);
+  const keys = resolveKeys(user);
+  if (!hasAiKey(keys)) {
+    throw new AppError(400, "Add an AI key (Cerebras, Groq or Gemini) in Settings to write emails.", "KEYS_MISSING");
   }
 
-  const systemPrompt = getSystemPrompt(goal, productName);
-  const GROQ_API_KEY = process.env.GROQ_API_KEY;
-  const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-
-  const abortController = new AbortController();
-  const timeoutId = setTimeout(() => abortController.abort(), 30000); // 30s timeout
-
-  let completion: { choices: { message: { content: string | null } }[] } | null = null;
-  let usedModel = model;
-
-  async function callGroq(modelName: string, signal: AbortSignal) {
-    const res = await fetch(GROQ_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: modelName,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `Product/Niche Details:\n${prompt}` },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 1,
-        max_tokens: 1024,
-      }),
-      signal,
+  let draft: { subject?: unknown; body?: unknown };
+  try {
+    draft = await new LLMClient(keys).json(getSystemPrompt(goal, productName), `Product/Niche Details:\n${prompt}`, {
+      temperature: 1,
     });
-
-    if (!res.ok) {
-      throw new Error(`Groq API error: ${res.status} ${res.statusText}`);
-    }
-
-    return res.json() as Promise<{ choices: { message: { content: string | null } }[] }>;
+  } catch (err) {
+    if (err instanceof LLMUnavailableError) throw new AppError(502, err.message, "AI_PROVIDER_ERROR");
+    throw err;
+  }
+  if (typeof draft.subject !== "string" || typeof draft.body !== "string") {
+    throw new AppError(502, "The AI returned an incomplete email. Please try again.", "AI_PARSE_ERROR");
   }
 
-  try {
-    completion = await callGroq(usedModel, abortController.signal);
-  } catch (error: unknown) {
-    // If primary model fails or times out, try fallback
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    console.warn(`[AI_GENERATE] Primary model ${model} failed, trying fallback. Error:`, errorMessage);
-    usedModel = "llama3-8b-8192";
-
-    const fallbackController = new AbortController();
-    const fallbackTimeoutId = setTimeout(() => fallbackController.abort(), 30000);
-
-    try {
-      completion = await callGroq(usedModel, fallbackController.signal);
-    } catch {
-      clearTimeout(fallbackTimeoutId);
-      throw new AppError(502, "Failed to generate content from Groq after fallback", "AI_PROVIDER_ERROR");
-    } finally {
-      clearTimeout(fallbackTimeoutId);
-    }
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  const content = completion.choices[0]?.message?.content;
-  if (!content) {
-    throw new AppError(502, "Empty response from Groq", "AI_PROVIDER_ERROR");
-  }
-
-  let resultObj;
-  try {
-    resultObj = JSON.parse(content);
-  } catch {
-    throw new AppError(502, "Invalid JSON response from AI", "AI_PARSE_ERROR");
-  }
-
-  // Update Cache
-  promptCache.set(cacheKey, { result: resultObj, timestamp: Date.now() });
-
-  return NextResponse.json(resultObj);
+  return NextResponse.json({ subject: draft.subject, body: draft.body });
 });

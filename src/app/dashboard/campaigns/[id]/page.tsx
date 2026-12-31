@@ -1,8 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Send, Activity, Users, AlertCircle, Loader2, Clock, MousePointerClick } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { EmptyState, Metrics, PageHeader, SkeletonRows } from "@/components/ui/Layout";
+import { toast } from "@/components/ui/Toast";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { FAILED_STATUSES, OPENED_STATUSES, SENT_STATUSES } from "@/lib/email-status";
 
 type EmailLog = {
   id: string;
@@ -11,6 +16,7 @@ type EmailLog = {
   status: string;
   createdAt: string;
   resendId?: string | null;
+  error?: string | null;
 };
 
 type Campaign = {
@@ -20,226 +26,184 @@ type Campaign = {
   emailLogs: EmailLog[];
 };
 
+const logsPerPage = 10;
+
 export default function CampaignDetailsPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
   const params = React.use(paramsPromise);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const logsPerPage = 10;
+  const [status, setStatus] = useState("ALL");
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    const fetchCampaign = async () => {
-      try {
-        const res = await fetch(`/api/campaigns/${params.id}`);
-        if (res.ok) {
-          const data = await res.json();
-          setCampaign(data);
-        }
-      } catch (err) {
-        console.error("Failed to fetch campaign details", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCampaign();
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/campaigns/${params.id}`);
+      if (res.ok) setCampaign(await res.json());
+    } catch (err) {
+      console.error("Failed to fetch campaign details", err);
+    } finally {
+      setLoading(false);
+    }
   }, [params.id]);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Follow a send while it runs.
+  const queued = campaign?.emailLogs?.filter((l) => l.status === "PENDING").length ?? 0;
+  useEffect(() => {
+    if (queued === 0) return;
+    const timer = setInterval(load, 4000);
+    return () => clearInterval(timer);
+  }, [queued, load]);
+
+  const refreshStatus = async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch(`/api/campaigns/${params.id}/refresh`, { method: "POST" });
+      if (!res.ok) toast(res.status === 429 ? "Please wait a minute before checking again." : "Could not check delivery. Try again later.");
+      await load();
+    } catch {
+      toast("Network error. Please try again.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
+    return <div className="panel"><SkeletonRows rows={8} label="Loading campaign" /></div>;
   }
 
   if (!campaign) {
     return (
-      <div className="text-center py-24">
-        <h2 className="text-2xl font-bold mb-2">Campaign Not Found</h2>
-        <p className="text-muted-foreground mb-6">This campaign may have been deleted or you don&apos;t have access.</p>
-        <Link href="/dashboard/campaigns" className="text-primary hover:underline">
-          Return to Campaigns
-        </Link>
+      <div className="panel">
+        <EmptyState title="Campaign not found. It may have been deleted, or you do not have access to it.">
+          <ButtonLink href="/dashboard/campaigns" variant="outline">Back to campaigns</ButtonLink>
+        </EmptyState>
       </div>
     );
   }
 
-  // Calculate Metrics
   const logs = campaign.emailLogs || [];
-  const totalLeads = logs.length;
-  const sentLogs = logs.filter(l => ["SENT", "DELIVERED", "OPENED", "CLICKED"].includes(l.status));
-  const openedLogs = logs.filter(l => ["OPENED", "CLICKED"].includes(l.status));
-  const bouncedLogs = logs.filter(l => ["BOUNCED", "FAILED"].includes(l.status));
-  const quotaSkippedLogs = logs.filter(l => l.status === "QUOTA_EXCEEDED");
-  const clickedLogs = logs.filter(l => l.status === "CLICKED");
+  const count = (statuses: string[]) => logs.filter((l) => statuses.includes(l.status)).length;
+  const sent = count(SENT_STATUSES);
+  const opened = count(OPENED_STATUSES);
+  const clicked = count(["CLICKED"]);
+  const failed = count(FAILED_STATUSES);
+  const skipped = count(["QUOTA_EXCEEDED"]);
+  // SMTP sends carry no resendId, so opens and clicks cannot be observed.
+  const isSMTPCampaign = sent > 0 && logs.every((l) => !l.resendId);
 
-  const totalSent = sentLogs.length;
-  const openRate = totalSent > 0 ? ((openedLogs.length / totalSent) * 100).toFixed(1) : "0";
-  const bouncedCount = bouncedLogs.length;
+  const shown = status === "ALL" ? logs : logs.filter((l) => l.status === status);
+  const totalPages = Math.max(1, Math.ceil(shown.length / logsPerPage));
+  const current = Math.min(page, totalPages);
+  const rows = shown.slice((current - 1) * logsPerPage, current * logsPerPage);
 
-  const paginatedLogs = logs.slice((page - 1) * logsPerPage, page * logsPerPage);
-  const totalPages = Math.ceil(totalLeads / logsPerPage);
-
-  // Detect if this is a pure SMTP campaign (no resendIds)
-  const isSMTPCampaign = logs.length > 0 && logs.every(l => !l.resendId);
+  const funnel: [string, number][] = [["Recipients", logs.length], ["Sent", sent], ["Opened", opened], ["Clicked", clicked]];
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link 
-          href="/dashboard/campaigns"
-          className="p-2 hover:bg-card/40 rounded-full transition-colors text-muted-foreground"
-          aria-label="Back to campaigns"
-        >
-          <ArrowLeft className="w-5 h-5" />
+      <div>
+        <Link href="/dashboard/campaigns" className="mb-4 inline-flex items-center gap-2 text-sm text-ink-3 hover:text-ink">
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Campaigns
         </Link>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{campaign.name}</h1>
-          <p className="text-muted-foreground text-sm">ID: {campaign.id}</p>
-        </div>
-        <div className="ml-auto">
-          <span className={`px-3 py-1 rounded-full text-xs font-medium border ${
-            campaign.status === "ACTIVE" ? "bg-green-500/10 text-green-500 border-green-500/20" :
-            campaign.status === "COMPLETED" ? "bg-blue-500/10 text-blue-500 border-blue-500/20" :
-            campaign.status === "PARTIAL" ? "bg-orange-500/10 text-orange-500 border-orange-500/20" :
-            "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
-          }`}>
-            {campaign.status}
-          </span>
-        </div>
+        <PageHeader title={campaign.name} lead={<span className="break-all font-mono text-xs text-ink-3">{campaign.id}</span>}>
+          {logs.some((l) => l.resendId) && (
+            <Button variant="outline" size="sm" onClick={refreshStatus} busy={refreshing}>Refresh status</Button>
+          )}
+          <StatusBadge status={campaign.status} />
+        </PageHeader>
       </div>
 
-      {/* Quota banner for PARTIAL campaigns */}
+      {queued > 0 && (
+        <div role="status" className="rounded-lg border border-signal/30 bg-signal/10 p-4 text-sm">
+          <strong className="tabular">Sending: {queued} left.</strong> You can close this page. Sending carries on.
+        </div>
+      )}
+
       {campaign.status === "PARTIAL" && (
-        <div className="p-4 rounded-xl border border-orange-500/20 bg-orange-500/10 text-orange-400">
-          ⚠️ <strong>100 email limit reached!</strong> Campaign partially sent.
-          Remaining emails resume automatically after 24 hours.
+        <div className="rounded-lg border border-warn/35 bg-warn/5 p-4 text-sm text-warn">
+          <strong>Daily send limit reached.</strong> {skipped > 0 ? `${skipped} recipients are waiting. ` : ""}They resume automatically, once a day.
         </div>
       )}
 
-      <div className="grid gap-6 md:grid-cols-6">
-        <div className="p-6 rounded-xl border border-card-border/50 bg-card/10 backdrop-blur-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <Users className="w-5 h-5 text-muted-foreground" />
-            <h3 className="text-sm font-medium text-muted-foreground">Total Leads</h3>
-          </div>
-          <p className="text-3xl font-bold">{totalLeads}</p>
-        </div>
-        <div className="p-6 rounded-xl border border-card-border/50 bg-card/10 backdrop-blur-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <Send className="w-5 h-5 text-muted-foreground" />
-            <h3 className="text-sm font-medium text-muted-foreground">Sent Emails</h3>
-          </div>
-          <p className="text-3xl font-bold">{totalSent}</p>
-        </div>
-        <div className="p-6 rounded-xl border border-card-border/50 bg-card/10 backdrop-blur-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <Activity className="w-5 h-5 text-muted-foreground" />
-            <h3 className="text-sm font-medium text-muted-foreground">Open Rate</h3>
-          </div>
-          <p className="text-3xl font-bold">{openRate}%</p>
-        </div>
-        <div className="p-6 rounded-xl border border-card-border/50 bg-card/10 backdrop-blur-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <AlertCircle className="w-5 h-5 text-muted-foreground" />
-            <h3 className="text-sm font-medium text-muted-foreground">Bounced</h3>
-          </div>
-          <p className={`text-3xl font-bold ${bouncedCount > 0 ? "text-destructive" : ""}`}>{bouncedCount}</p>
-        </div>
-        <div className="p-6 rounded-xl border border-card-border/50 bg-card/10 backdrop-blur-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <Clock className="w-5 h-5 text-orange-400" />
-            <h3 className="text-sm font-medium text-muted-foreground">Quota Skipped</h3>
-          </div>
-          <p className={`text-3xl font-bold ${quotaSkippedLogs.length > 0 ? "text-orange-400" : ""}`}>{quotaSkippedLogs.length}</p>
-        </div>
-        <div className="p-6 rounded-xl border border-card-border/50 bg-card/10 backdrop-blur-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <MousePointerClick className="w-5 h-5 text-muted-foreground" />
-            <h3 className="text-sm font-medium text-muted-foreground">Clicks</h3>
-          </div>
-          <p className="text-3xl font-bold">{clickedLogs.length}</p>
-        </div>
-      </div>
+      <Metrics
+        label="Campaign results"
+        items={[
+          { name: "Open rate", value: `${sent > 0 ? ((opened / sent) * 100).toFixed(1) : "0"}%`, tone: "text-signal" },
+          { name: "Bounced or failed", value: failed, tone: failed > 0 ? "text-danger" : "" },
+          { name: "Waiting on quota", value: skipped, tone: skipped > 0 ? "text-warn" : "" },
+        ]}
+      />
 
-      {/* SMTP tracking notice */}
-      {isSMTPCampaign && (
-        <p className="text-xs text-muted-foreground mt-2">
-          ℹ️ Open/click tracking unavailable for SMTP emails. Emails are marked Sent once the mail server accepts them.
-        </p>
-      )}
+      <section aria-labelledby="funnel" className="panel p-5">
+        <h2 id="funnel" className="font-display text-lg font-semibold">Delivery funnel</h2>
+        <dl className="mt-4 space-y-3">
+          {funnel.map(([name, value]) => (
+            <div key={name} className="grid grid-cols-[6.5rem_minmax(0,1fr)_3.5rem] items-center gap-3">
+              <dt className="label">{name}</dt>
+              <dd aria-hidden className="h-6 overflow-hidden rounded-sm bg-surface-2">
+                <span className="block h-full origin-left bg-signal/80 transition-transform duration-1000 ease-out" style={{ transform: `scaleX(${logs.length ? value / logs.length : 0})` }} />
+              </dd>
+              <dd className="tabular text-right font-mono text-sm">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {isSMTPCampaign && (
+          <p className="mt-4 text-xs text-ink-3">Opens and clicks cannot be tracked over SMTP. An email counts as sent once the mail server accepts it.</p>
+        )}
+      </section>
 
-      <div className="rounded-xl border border-card-border/50 bg-card/5 overflow-hidden flex flex-col">
-        <div className="border-b border-card-border/50 px-6 py-4 bg-card/20 flex justify-between items-center">
-          <h2 className="font-semibold">Email Activity Log</h2>
-          <span className="text-xs text-muted-foreground">{totalLeads} Records</span>
+      <section aria-labelledby="activity" className="panel overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+          <h2 id="activity" className="font-display text-lg font-semibold">Email activity</h2>
+          <div className="flex items-center gap-3">
+            <span className="label">{shown.length} records</span>
+            <select aria-label="Filter by email status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="field !w-auto !py-1.5 !text-xs">
+              <option value="ALL">All statuses</option>
+              {Array.from(new Set(logs.map((l) => l.status))).map((s) => (
+                <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </div>
         </div>
-        
+
         {logs.length === 0 ? (
-          <div className="p-8 text-center">
-            <p className="text-muted-foreground mb-4">No email activity recorded yet.</p>
-          </div>
+          <EmptyState title="No email activity recorded yet." />
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-muted-foreground uppercase bg-card/10 border-b border-card-border/50">
-                  <tr>
-                    <th className="px-6 py-3 font-medium">Recipient</th>
-                    <th className="px-6 py-3 font-medium">Subject</th>
-                    <th className="px-6 py-3 font-medium">Status</th>
-                    <th className="px-6 py-3 font-medium text-right">Time</th>
-                  </tr>
+              <table className="ledger">
+                <thead>
+                  <tr><th>Recipient</th><th>Subject</th><th>Status</th><th className="!text-right">Time</th></tr>
                 </thead>
-                <tbody className="divide-y divide-card-border/50">
-                  {paginatedLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-card/20 transition-colors">
-                      <td className="px-6 py-4 font-mono text-xs">{log.recipient}</td>
-                      <td className="px-6 py-4 truncate max-w-[200px]">{log.subject}</td>
-                      <td className="px-6 py-4">
-                        <span className={`px-2 py-1 rounded-full text-[10px] uppercase tracking-wider font-medium border ${
-                          log.status === "DELIVERED" ? "bg-green-500/10 text-green-500 border-green-500/20" :
-                          ["OPENED", "CLICKED"].includes(log.status) ? "bg-blue-500/10 text-blue-500 border-blue-500/20" :
-                          ["FAILED", "BOUNCED", "COMPLAINED"].includes(log.status) ? "bg-red-500/10 text-red-500 border-red-500/20" :
-                          log.status === "QUOTA_EXCEEDED" ? "bg-orange-500/10 text-orange-400 border-orange-500/20" :
-                          "bg-zinc-500/10 text-zinc-400 border-zinc-500/20"
-                        }`}>
-                          {log.status}
-                        </span>
+                <tbody>
+                  {rows.map((log) => (
+                    <tr key={log.id}>
+                      <td className="font-mono text-xs">{log.recipient}</td>
+                      <td className="max-w-[16rem] truncate text-ink-2" title={log.subject}>{log.subject}</td>
+                      <td>
+                        <StatusBadge status={log.status} />
+                        {log.error && <p className="mt-1 max-w-[18rem] break-words text-xs text-ink-3">{log.error}</p>}
                       </td>
-                      <td className="px-6 py-4 text-right text-muted-foreground whitespace-nowrap">
-                        {new Date(log.createdAt).toLocaleString()}
-                      </td>
+                      <td className="tabular whitespace-nowrap !text-right font-mono text-xs text-ink-3">{new Date(log.createdAt).toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            
             {totalPages > 1 && (
-              <div className="p-4 border-t border-card-border/50 flex items-center justify-between bg-card/10">
-                <button 
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                  className="px-3 py-1 text-xs font-medium rounded-md bg-card border border-card-border hover:bg-card-hover disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span className="text-xs text-muted-foreground">
-                  Page {page} of {totalPages}
-                </span>
-                <button 
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
-                  className="px-3 py-1 text-xs font-medium rounded-md bg-card border border-card-border hover:bg-card-hover disabled:opacity-50"
-                >
-                  Next
-                </button>
+              <div className="flex items-center justify-between border-t border-line p-3">
+                <Button variant="ghost" size="sm" onClick={() => setPage(current - 1)} disabled={current === 1}>Previous</Button>
+                <span className="label">Page {current} of {totalPages}</span>
+                <Button variant="ghost" size="sm" onClick={() => setPage(current + 1)} disabled={current === totalPages}>Next</Button>
               </div>
             )}
           </>
         )}
-      </div>
+      </section>
     </div>
   );
 }

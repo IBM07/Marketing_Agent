@@ -1,30 +1,3 @@
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
-
-// ─── Upstash Redis Rate Limiter ───────────────────────────────────────────────
-// Used for heavy AI/agent operations that need distributed tracking across
-// serverless instances. Returns null if Upstash is not configured (degrades
-// gracefully — no crash, just no rate limiting).
-export const getRateLimiter = () => {
-  if (
-    !process.env.UPSTASH_REDIS_REST_URL ||
-    !process.env.UPSTASH_REDIS_REST_TOKEN
-  ) {
-    console.warn(
-      "[RATE_LIMIT] Upstash Redis is not configured. Agent rate limiting is disabled."
-    );
-    return null;
-  }
-
-  const redis = Redis.fromEnv();
-
-  return new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(5, "1 m"),
-    analytics: true,
-  });
-};
-
 // ─── In-Memory Rate Limiter ───────────────────────────────────────────────────
 // Lightweight token-bucket for protecting standard API routes (campaigns, AI
 // generate, send). Works without external dependencies. Resets on cold start,

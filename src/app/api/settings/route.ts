@@ -1,20 +1,36 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { apiHandler } from "@/lib/api-handler";
 import { UnauthorizedError, ValidationError } from "@/lib/errors";
 import { encrypt } from "@/lib/security";
-import { getDailyEmailLimit } from "@/lib/mail/providerLimits";
+import { KEY_FIELDS, resolveKeys } from "@/lib/keys";
+import { resolveMail } from "@/lib/mail/config";
+import { getQuota } from "@/lib/mail/quota";
 import { getOrCreateWorkspace } from "@/lib/workspace";
 
 const MASK = "••••••••";
 
+/** Every encrypted column a user can set. The browser only ever sees MASK. */
+const SECRET_FIELDS = ["smtpPassword", "resendApiKey", ...KEY_FIELDS] as const;
+const secret = z.string().trim().max(500).optional();
+
 const SettingsSchema = z.object({
-  smtpHost: z.string().optional().nullable(),
-  smtpPort: z.number().int().min(1).max(65535).optional().nullable(),
+  smtpHost: z.string().trim().max(255).optional().nullable(),
+  smtpPort: z
+    .number()
+    .refine((port) => [25, 465, 587, 2525].includes(port), "SMTP port must be 25, 465, 587 or 2525")
+    .optional()
+    .nullable(),
   smtpUser: z.string().optional().nullable(),
-  smtpPassword: z.string().optional(),
+  smtpPassword: secret,
+  resendApiKey: secret,
+  serperApiKey: secret,
+  cerebrasApiKey: secret,
+  groqApiKey: secret,
+  geminiApiKey: secret,
   senderEmail: z.string().email().optional().nullable(),
   senderName: z.string().optional().nullable(),
 });
@@ -27,30 +43,25 @@ export const GET = apiHandler(async () => {
 
   const { user } = await getOrCreateWorkspace(userId);
 
-  const effectiveLimit = getDailyEmailLimit();
-
-  // Calculate today's quota
-  const startOfToday = new Date();
-  startOfToday.setUTCHours(0, 0, 0, 0);
-
-  const emailsSentToday = await prisma.emailLog.count({
-    where: {
-      campaign: { workspace: { userId: user.id } },
-      status: { notIn: ["PENDING", "FAILED", "QUOTA_EXCEEDED"] },
-      sentAt: { gte: startOfToday },
-    },
-  });
-
-  const remaining = Math.max(0, effectiveLimit - emailsSentToday);
+  const keys = resolveKeys(user);
+  const secrets = Object.fromEntries(SECRET_FIELDS.map((field) => [field, user[field] ? MASK : null]));
 
   return NextResponse.json({
     smtpHost: user.smtpHost,
     smtpPort: user.smtpPort,
     smtpUser: user.smtpUser,
-    smtpPassword: user.smtpPassword ? MASK : null,
     senderEmail: user.senderEmail,
     senderName: user.senderName,
-    quota: { used: emailsSentToday, limit: effectiveLimit, remaining },
+    ...secrets,
+    // Which keys are usable, whether they are the user's own or set on a self-hosted server.
+    ready: {
+      serper: !!keys.serper,
+      cerebras: keys.cerebras.length > 0,
+      groq: keys.groq.length > 0,
+      gemini: keys.gemini.length > 0,
+      email: resolveMail(user).ok,
+    },
+    quota: await getQuota(user.id),
   });
 });
 
@@ -64,7 +75,7 @@ export const POST = apiHandler(async (req: Request) => {
   const body = await req.json();
   const validation = SettingsSchema.safeParse(body);
   if (!validation.success) {
-    throw new ValidationError("Invalid settings data");
+    throw new ValidationError(validation.error.issues[0]?.message ?? "Invalid settings data");
   }
 
   const data = validation.data;
@@ -78,16 +89,16 @@ export const POST = apiHandler(async (req: Request) => {
     );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const updatePayload: Record<string, any> = {};
+  const updatePayload: Prisma.UserUpdateInput = {};
 
   // Smart masking logic for encrypted fields:
   // - "••••••••" → skip (user didn't change it)
   // - "" (empty) → set to null (clear the key)
   // - new string → encrypt() it → save
 
-  if (data.smtpPassword !== undefined && data.smtpPassword !== MASK) {
-    updatePayload.smtpPassword = data.smtpPassword === "" ? null : encrypt(data.smtpPassword);
+  for (const field of SECRET_FIELDS) {
+    const value = data[field];
+    if (value !== undefined && value !== MASK) updatePayload[field] = value === "" ? null : encrypt(value);
   }
 
   // Plain-text fields → save directly

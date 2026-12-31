@@ -6,6 +6,7 @@ import { rateLimiter } from "@/lib/rate-limit";
 import { apiHandler } from "@/lib/api-handler";
 import { UnauthorizedError, NotFoundError, RateLimitError, ValidationError } from "@/lib/errors";
 import { getOrCreateWorkspace } from "@/lib/workspace";
+import { SENT_STATUSES } from "@/lib/email-status";
 
 const CampaignSchema = z.object({
   name: z.string().min(1, "Name is required").max(100, "Name must be less than 100 characters"),
@@ -53,8 +54,26 @@ export const GET = apiHandler(async (req: Request) => {
     },
   });
 
+  // Real send progress per campaign, from one grouped query.
+  const ids = campaigns.map((c) => c.id);
+  const grouped = ids.length
+    ? await prisma.emailLog.groupBy({
+        by: ["campaignId", "status"],
+        where: { campaignId: { in: ids } },
+        _count: { _all: true },
+      })
+    : [];
+
+  const delivery = new Map<string, { sent: number; total: number }>();
+  for (const row of grouped ?? []) {
+    const entry = delivery.get(row.campaignId) ?? { sent: 0, total: 0 };
+    entry.total += row._count._all;
+    if (SENT_STATUSES.includes(row.status)) entry.sent += row._count._all;
+    delivery.set(row.campaignId, entry);
+  }
+
   return NextResponse.json({
-    data: campaigns,
+    data: campaigns.map((c) => ({ ...c, delivery: delivery.get(c.id) ?? { sent: 0, total: 0 } })),
     pagination: {
       page,
       limit,

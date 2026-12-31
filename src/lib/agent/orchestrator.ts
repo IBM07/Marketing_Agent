@@ -1,7 +1,4 @@
-import { KeyRotationLLMClient } from "../ai/rotation-client";
-import { logger } from "../logger";
-
-const llmClient = new KeyRotationLLMClient();
+import type { LLMClient } from "../ai/client";
 
 export interface AgentPlan {
   searchQueries: string[];
@@ -10,10 +7,10 @@ export interface AgentPlan {
 
 /**
  * The orchestrator translates a natural language prompt into a structured scraping plan.
- * Generates 3–5 diverse search queries optimized for direct business websites,
+ * Generates 5 to 7 diverse search queries optimized for direct business websites,
  * with built-in aggregator exclusions to maximize real lead yield.
  */
-export async function createAgentPlan(prompt: string): Promise<AgentPlan> {
+export async function createAgentPlan(llm: LLMClient, prompt: string): Promise<AgentPlan> {
   const systemPrompt = `
     You are an expert AI Marketing Agent Orchestrator.
     Your job is to translate a user's natural language request for leads into a structured execution plan.
@@ -75,38 +72,10 @@ export async function createAgentPlan(prompt: string): Promise<AgentPlan> {
     }
   `;
 
-  try {
-    // Primary: Cerebras (1M tokens/day free tier, fastest)
-    const cerebrasResult = await llmClient.extractWithCerebras(systemPrompt, prompt);
-    if (cerebrasResult) {
-      const plan = (cerebrasResult as unknown) as AgentPlan;
-      // Empty searchQueries is valid — the REFUSE RULE returns [] for nonsensical prompts.
-      // The discovery worker handles this gracefully by marking the job FAILED.
-      logger.info("[AGENT_ORCHESTRATOR] Plan created via Cerebras.");
-      return plan;
-    }
-
-    // Secondary fallback: Groq
-    logger.warn("[AGENT_ORCHESTRATOR] Cerebras unavailable or empty — falling back to Groq.");
-    const groqResult = await llmClient.extractWithGroq(systemPrompt, prompt);
-    if (groqResult) {
-      const plan = (groqResult as unknown) as AgentPlan;
-      logger.info("[AGENT_ORCHESTRATOR] Plan created via Groq.");
-      return plan;
-    }
-
-    // Final fallback: Gemini
-    logger.warn("[AGENT_ORCHESTRATOR] Groq unavailable — falling back to Gemini.");
-    const geminiResult = await llmClient.extractWithGemini(systemPrompt, prompt);
-    // Task 2.3: extractWithGemini now returns null on exhaustion instead of throwing.
-    if (!geminiResult) {
-      throw new Error("All LLM providers exhausted — unable to create agent plan.");
-    }
-    const fallbackPlan = (geminiResult as unknown) as AgentPlan;
-    logger.info("[AGENT_ORCHESTRATOR] Plan created via Gemini.");
-    return fallbackPlan;
-  } catch (error: unknown) {
-    logger.error("[AGENT_ORCHESTRATOR_ERROR]", error);
-    throw new Error("Failed to orchestrate agent plan.");
-  }
+  // Empty searchQueries is valid: the REFUSE RULE returns [] for prompts about nothing real.
+  const plan = await llm.json<Partial<AgentPlan>>(systemPrompt, prompt);
+  return {
+    searchQueries: Array.isArray(plan.searchQueries) ? plan.searchQueries.filter((q) => typeof q === "string").slice(0, 7) : [],
+    targetCriteria: typeof plan.targetCriteria === "string" ? plan.targetCriteria : "",
+  };
 }

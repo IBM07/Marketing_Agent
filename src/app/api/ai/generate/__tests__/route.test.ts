@@ -6,14 +6,16 @@ vi.mock('@clerk/nextjs/server', () => ({
   auth: vi.fn(),
 }));
 
-// The /api/ai/generate route uses raw fetch() to call the Groq REST API,
-// not the groq-sdk. Mock the global fetch to prevent real network calls.
+vi.mock('@/lib/workspace', () => ({ getOrCreateWorkspace: vi.fn().mockResolvedValue({ user: {} }) }));
+
+// Mock the global fetch to prevent real network calls.
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 describe('AI Generate API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('GROQ_API_KEY', 'gsk_test');
     // Default: fetch succeeds with a valid Groq response shape.
     mockFetch.mockResolvedValue({
       ok: true,
@@ -30,6 +32,7 @@ describe('AI Generate API', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

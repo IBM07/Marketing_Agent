@@ -1,42 +1,31 @@
 "use client";
 
-import { useEffect, useRef } from 'react';
-import Lenis from 'lenis';
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import Lenis from "lenis";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-export default function SmoothScroll({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const lenisRef = useRef<Lenis | null>(null);
-  const rafIdRef = useRef<number>(0);
+/** Weighted scrolling for the public pages only; the app scrolls natively. */
+export default function SmoothScroll({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const inApp = pathname?.startsWith("/dashboard") ?? false;
 
   useEffect(() => {
-    lenisRef.current = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      orientation: 'vertical',
-      gestureOrientation: 'vertical',
-      smoothWheel: true,
-      wheelMultiplier: 1,
-      touchMultiplier: 2,
-    });
+    if (inApp || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const raf = (time: number) => {
-      lenisRef.current?.raf(time);
-      rafIdRef.current = requestAnimationFrame(raf);
-    };
-
-    rafIdRef.current = requestAnimationFrame(raf);
+    gsap.registerPlugin(ScrollTrigger);
+    const lenis = new Lenis({ duration: 1.1, smoothWheel: true, anchors: true });
+    lenis.on("scroll", ScrollTrigger.update);
+    const tick = (time: number) => lenis.raf(time * 1000);
+    gsap.ticker.add(tick);
+    gsap.ticker.lagSmoothing(0);
 
     return () => {
-      cancelAnimationFrame(rafIdRef.current);
-      if (lenisRef.current) {
-        lenisRef.current.destroy();
-        lenisRef.current = null;
-      }
+      gsap.ticker.remove(tick);
+      lenis.destroy();
     };
-  }, []);
+  }, [inApp]);
 
   return <>{children}</>;
 }

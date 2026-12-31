@@ -48,6 +48,25 @@ describe('Campaigns API', () => {
     });
   });
 
+  describe('GET delivery counts', () => {
+    it('adds sent and total per campaign from the email logs', async () => {
+      vi.mocked(auth).mockResolvedValue({ userId: 'user_123' } as any);
+      prismaMock.user.findUnique.mockResolvedValue({ id: 'user_123', workspaces: [{ id: 'workspace_123' }] } as any);
+      prismaMock.campaign.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }] as any);
+      prismaMock.campaign.count.mockResolvedValue(2);
+      (prismaMock.emailLog.groupBy as any).mockResolvedValue([
+        { campaignId: 'a', status: 'DELIVERED', _count: { _all: 3 } },
+        { campaignId: 'a', status: 'QUOTA_EXCEEDED', _count: { _all: 2 } },
+      ]);
+
+      const response = await GET(new Request('http://localhost/api/campaigns'), {});
+      const body = await response!.json();
+
+      expect(body.data[0].delivery).toEqual({ sent: 3, total: 5 });
+      expect(body.data[1].delivery).toEqual({ sent: 0, total: 0 });
+    });
+  });
+
   describe('POST', () => {
     it('should return 401 if unauthorized', async () => {
       vi.mocked(auth).mockResolvedValue({ userId: null } as any);

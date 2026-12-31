@@ -1,228 +1,107 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, Play, Terminal, BarChart3, Target, Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
-const HeroScene = dynamic(() => import("@/components/canvas/HeroScene"), { ssr: false });
-import { motion } from "framer-motion";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import { ButtonLink } from "@/components/ui/Button";
+import SiteNav from "@/components/marketing/SiteNav";
+import SiteFooter from "@/components/marketing/SiteFooter";
+import Story from "@/components/marketing/Story";
+
+const SignalField = dynamic(() => import("@/components/canvas/SignalField"), { ssr: false });
+
+const sending = [
+  ["Your own mail", "Send through your SMTP server or a Resend key. Stored credentials are encrypted with AES-256-GCM."],
+  ["Drafts you edit", "AI writes the subject and body from your offer. Nothing goes out until you have read it."],
+  ["Limits respected", "A daily cap holds back the overflow and resumes it when quota returns."],
+  ["Opt-outs honoured", "Unsubscribed addresses are stored per workspace and filtered before every send."],
+];
+
+const stack = ["Cerebras", "Groq", "Gemini", "Serper", "PostgreSQL", "Vercel Workflow"];
+
+/** A YouTube embed address, or a link to an .mp4 file. The section stays hidden until it is set. */
+const demoVideo = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL;
 
 export default function Home() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between overflow-x-hidden pt-32 relative">
-      <HeroScene />
-      <div className="absolute top-0 z-[-2] h-screen w-screen bg-background bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(168,85,247,0.15),rgba(255,255,255,0))]"></div>
-      
-      {/* Background Grid */}
-      <div className="absolute top-0 z-[-1] h-[100vh] w-full bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"></div>
-
-      {/* Navigation */}
-      <div className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-6 px-6">
-        <header className="w-full max-w-7xl flex items-center justify-between px-6 py-4 rounded-2xl bg-[#050505]/95 shadow-[0_8px_32px_rgba(0,0,0,0.6)] backdrop-blur-xl border border-card-border">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-bold text-xl tracking-tight">HYPERDRIVE AI</span>
-          </div>
-          
-          <nav className="hidden md:flex items-center gap-8 text-sm text-muted-foreground font-medium">
-            <Link href="#features" className="hover:text-foreground transition-colors">Features</Link>
-            <Link href="/docs" className="hover:text-foreground transition-colors">Docs</Link>
-          </nav>
-
-          <div className="flex items-center gap-4">
-            <Link href="/dashboard" className="text-sm font-medium px-4 py-2 rounded-md border border-card-border hover:bg-card hover:text-foreground transition-colors text-muted-foreground">
-              Login
-            </Link>
-          </div>
-        </header>
-      </div>
-
-      {/* Hero Section */}
-      <section className="flex flex-col items-center justify-center text-center px-6 max-w-5xl z-10 my-12 min-h-[60vh] relative">
-        {/* Subtle dark radial anchor behind text */}
-        <div className="absolute inset-0 z-[-1] bg-[radial-gradient(ellipse_70%_60%_at_50%_50%,rgba(0,0,0,0.7)_0%,rgba(0,0,0,0)_100%)] pointer-events-none"></div>
-
-
-        
-        <motion.h1 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-          className="text-5xl md:text-7xl lg:text-8xl font-bold tracking-tighter mb-6 drop-shadow-[0_4px_24px_rgba(0,0,0,1)]"
-        >
-          Autonomous AI <br />
-          <span className="text-gradient">Lead Generation Engine</span>
-        </motion.h1>
-        
-        <motion.p 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
-          className="text-lg md:text-xl text-muted-foreground max-w-2xl mb-10 text-balance leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,1)] text-[#e5e5e5]"
-        >
-          Deploy agents that search the web, scrape high-quality data, and extract verified contacts.
-        </motion.p>
-
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.6, ease: "easeOut" }}
-          className="flex flex-col sm:flex-row items-center gap-4"
-        >
-          <Link href="/dashboard" className="px-8 py-4 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground font-medium flex items-center gap-2 transition-all shadow-[0_0_30px_-5px_var(--tw-shadow-color)] shadow-primary/30">
-            Deploy Agent
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link href="#" className="px-8 py-4 rounded-md border border-secondary text-secondary hover:bg-secondary/10 font-medium flex items-center gap-2 transition-colors">
-            View Demo
-            <Play className="w-4 h-4" />
-          </Link>
-        </motion.div>
-      </section>
-
-      {/* Partners / Social Proof */}
-      <section className="w-full border-y border-card-border/50 bg-background/50 backdrop-blur-md py-8 mt-24 z-10">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col items-center">
-          <p className="text-xs font-semibold text-muted-foreground tracking-widest uppercase mb-6">Powered by Industry-Leading AI Models</p>
-          <div className="flex flex-wrap justify-center gap-8 md:gap-16 opacity-50 grayscale hover:grayscale-0 transition-all duration-500">
-            <span className="text-xl font-bold tracking-widest text-muted-foreground">Llama 3</span>
-            <span className="text-xl font-black italic tracking-tighter text-muted-foreground">Groq</span>
-            <span className="text-xl font-medium tracking-widest text-muted-foreground">Gemini</span>
-            <span className="text-xl font-bold tracking-wide text-muted-foreground">Cerebras</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="w-full max-w-7xl mx-auto px-6 py-32 z-10" id="features">
-        <div className="mb-16">
-          <h2 className="text-3xl md:text-5xl font-bold tracking-tight mb-4">Engineered for Velocity</h2>
-          <p className="text-muted-foreground max-w-xl text-lg">
-            A full-stack marketing suite that operates independently of human intervention.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          
-          {/* Feature Card 1 - Autonomous Web Scraping */}
-          <motion.div 
-            initial={{ opacity: 0, y: 50 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.6 }}
-            className="col-span-1 border border-card-border bg-background/85 backdrop-blur-3xl rounded-xl p-8 shadow-2xl flex flex-col justify-between overflow-hidden relative group"
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-            
-            <div className="w-full rounded-md bg-background border border-card-border p-4 mb-8 font-mono text-xs sm:text-sm shadow-xl relative z-10">
-              <div className="flex items-center gap-2 mb-4 border-b border-card-border pb-2">
-                <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
-                <div className="w-3 h-3 rounded-full bg-green-500"></div>
-                <span className="text-muted-foreground ml-2">hyper-drive-engine.exe</span>
+    <>
+      <SiteNav />
+      <main className="overflow-x-clip">
+        <section className="relative flex min-h-[100svh] flex-col justify-end border-b border-line">
+          <SignalField />
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_55%_at_18%_70%,oklch(var(--canvas)/0.88),transparent)]" />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-canvas via-canvas/70 to-transparent" />
+          <div className="relative mx-auto w-full max-w-[1360px] px-5 pb-10 pt-28 sm:px-10">
+            <figure className="rise panel spot mb-12 ml-auto hidden w-[22rem] !bg-surface-1/80 backdrop-blur-md [@media(min-width:1024px)_and_(min-height:760px)]:block" style={{ animationDelay: "900ms" }}>
+              <figcaption className="flex items-center justify-between border-b border-line px-4 py-2.5">
+                <span className="label">Sample lead</span>
+                <span className="label flex items-center gap-1.5 !text-signal"><span className="h-1.5 w-1.5 bg-signal" />Verified</span>
+              </figcaption>
+              <div className="px-4 py-4">
+                <p className="font-mono text-sm">hello@brightsmile.example.com</p>
+                <p className="mt-3 border-l border-signal pl-3 text-sm leading-6 text-ink-2">“an independent, family-run dental clinic in East Austin”</p>
+                <p className="label mt-3 !tracking-[0.08em]">Quoted from brightsmile.example.com</p>
               </div>
-              <div className="text-secondary flex gap-2"><span>&gt;</span> <span className="animate-pulse">Initializing web search...|</span></div>
-              <div className="text-primary mt-2 flex gap-2"><span>&gt;</span> <span>Locating target domains...</span></div>
-              <div className="text-green-500 mt-2 flex gap-2"><span>&gt;</span> <span>Extracting contact information...</span></div>
-            </div>
-
-            <div className="relative z-10 mt-auto">
-              <h3 className="text-2xl font-bold mb-2 flex items-center gap-3">
-                <Terminal className="text-primary w-6 h-6" /> Autonomous Web Scraping
-              </h3>
-              <p className="text-muted-foreground">
-                Deploy agents that autonomously crawl domains and extract high-quality leads. No manual intervention required.
+            </figure>
+            <h1 className="font-display text-display font-semibold">
+              <span className="line-reveal"><span>One sentence in.</span></span>
+              <span className="line-reveal"><span style={{ animationDelay: "120ms" }}>Verified leads <em className="not-italic text-signal">out.</em></span></span>
+            </h1>
+            <div className="rise mt-10 flex flex-col gap-8 border-t border-line pt-7 md:flex-row md:items-center md:justify-between" style={{ animationDelay: "450ms" }}>
+              <p className="max-w-[52ch] text-base leading-7 text-ink-2 sm:text-lg">
+                Describe who you want to reach. HyperDrive searches the live web, pulls out contacts, checks each one against the page it came from, and runs your outreach.
               </p>
-            </div>
-          </motion.div>
-
-          {/* Feature Card 2 - Smart Contact Extraction */}
-          <motion.div 
-            initial={{ opacity: 0, y: 50 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="col-span-1 border border-card-border bg-background/85 backdrop-blur-3xl rounded-xl p-8 shadow-2xl flex flex-col justify-between relative group"
-          >
-             <div className="absolute inset-0 bg-gradient-to-br from-secondary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-             
-             <div className="mb-8 w-full h-32 flex flex-col justify-center items-center gap-4 relative z-10 font-mono text-xl sm:text-2xl font-bold">
-               <span className="text-muted-foreground/50">&lt;html&gt;</span>
-               <div className="flex flex-col items-center gap-1">
-                 <div className="w-1 h-1 rounded-full bg-primary animate-bounce" style={{ animationDelay: "0ms" }}></div>
-                 <div className="w-1 h-1 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }}></div>
-                 <div className="w-1 h-1 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }}></div>
-               </div>
-               <span className="text-secondary">{"{ JSON }"}</span>
-             </div>
-
-             <div className="relative z-10 mt-auto">
-              <h3 className="text-2xl font-bold mb-2 flex items-center gap-3">
-                <BarChart3 className="text-secondary w-6 h-6" /> Smart Contact Extraction
-              </h3>
-              <p className="text-muted-foreground">
-                Transform raw website data into structured, verified contact information ready for your pipeline.
-              </p>
-            </div>
-          </motion.div>
-
-          {/* Feature Card 3 - High-Yield Search Orchestration */}
-          <motion.div 
-            initial={{ opacity: 0, y: 50 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="col-span-1 border border-card-border bg-background/85 backdrop-blur-3xl rounded-xl p-8 shadow-2xl flex flex-col justify-between relative group"
-          >
-             <div className="absolute inset-0 bg-gradient-to-br from-secondary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-             
-             <div className="mb-12 h-32 flex items-center justify-center relative z-10">
-               <div className="relative w-16 h-16 rounded-full border-2 border-secondary flex items-center justify-center">
-                  <div className="w-2 h-2 rounded-full bg-secondary"></div>
-                  <div className="absolute -left-12 w-12 h-[1px] bg-secondary/50"></div>
-                  <div className="absolute -top-12 w-[1px] h-12 bg-secondary/50"></div>
-                  <div className="absolute -bottom-12 w-[1px] h-12 bg-secondary/50"></div>
-               </div>
-             </div>
-
-             <div className="relative z-10 mt-auto">
-              <h3 className="text-2xl font-bold mb-2 flex items-center gap-3">
-                <Target className="text-secondary w-6 h-6" /> High-Yield Search Orchestration
-              </h3>
-              <p className="text-muted-foreground">
-                Orchestrate complex searches across multiple sources simultaneously to maximize data yield.
-              </p>
-            </div>
-          </motion.div>
-
-        </div>
-      </section>
-
-      {/* Footer */}
-      <div className="w-full px-6 pb-6 mt-12 z-10 relative">
-        <footer className="w-full max-w-7xl mx-auto border border-card-border py-8 bg-[#050505]/95 backdrop-blur-xl rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.6)]">
-          <div className="px-6 flex flex-col md:flex-row justify-between items-center gap-4">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                <Sparkles className="w-3 h-3 text-white" />
+              <div className="flex flex-wrap items-center gap-3">
+                <ButtonLink href="/dashboard" size="lg" data-magnetic>
+                  Start a run <ArrowRight className="h-4 w-4" aria-hidden />
+                </ButtonLink>
+                <ButtonLink href="/#how" variant="outline" size="lg">
+                  See how it works <ArrowDown className="h-4 w-4" aria-hidden />
+                </ButtonLink>
               </div>
-              <span className="font-bold text-sm tracking-tight text-muted-foreground uppercase">HyperDrive AI</span>
             </div>
-            
-            <div className="flex gap-6 text-sm text-muted-foreground">
-              <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
-              <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-              <Link href="https://x.com/IBMAZ_10" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Twitter (X)</Link>
-              <Link href="https://www.linkedin.com/in/mohammedibrahimaejaz/" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LinkedIn</Link>
-            </div>
-
-            <p className="text-sm text-muted-foreground">
-              © {new Date().getFullYear()}. Powered by <span className="font-bold text-secondary">HyperDrive AI</span>.
-            </p>
+            <ul className="rise mt-10 flex flex-wrap gap-x-8 gap-y-2" style={{ animationDelay: "700ms" }} aria-label="Built with">
+              <li className="label !text-ink-2">Built with</li>
+              {stack.map((s) => <li key={s} className="label">{s}</li>)}
+            </ul>
           </div>
-        </footer>
-      </div>
-    </main>
+        </section>
+
+        {demoVideo && (
+          <section aria-labelledby="demo-title" className="border-b border-line">
+            <div className="mx-auto max-w-[1100px] px-5 py-24 sm:px-10">
+              <h2 id="demo-title" className="font-display text-h2 font-semibold">See a run, start to finish</h2>
+              <div className="panel mt-10 aspect-video overflow-hidden">
+                {/\.(mp4|webm)$/i.test(demoVideo) ? (
+                  <video src={demoVideo} controls preload="metadata" className="h-full w-full" />
+                ) : (
+                  <iframe src={demoVideo} title="HyperDrive AI demo" loading="lazy" allow="fullscreen; picture-in-picture" className="h-full w-full" />
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        <Story />
+
+        <section aria-labelledby="send-title" className="border-t border-line bg-surface-1">
+          <div className="mx-auto grid max-w-[1360px] grid-cols-1 gap-12 px-5 py-28 sm:px-10 lg:grid-cols-[4fr_8fr]">
+            <div>
+              <h2 id="send-title" className="font-display text-h2 font-semibold">Then send, on your terms</h2>
+              <p className="mt-5 max-w-[40ch] leading-7 text-ink-2">Free and open source. Use it here with your own keys, or run it on your own machine.</p>
+              <ButtonLink href="/docs" variant="outline" className="mt-7">Read the guide</ButtonLink>
+            </div>
+            <dl className="border-t border-line">
+              {sending.map(([term, detail]) => (
+                <div key={term} className="group grid gap-2 border-b border-line py-7 sm:grid-cols-[15rem_1fr] sm:gap-8">
+                  <dt className="font-display text-2xl font-semibold transition-colors group-hover:text-signal">{term}</dt>
+                  <dd className="max-w-[52ch] leading-7 text-ink-2">{detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
   );
 }
