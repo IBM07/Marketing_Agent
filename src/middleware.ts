@@ -13,6 +13,8 @@ const isPublicRoute = createRouteMatcher([
   '/terms(.*)',
   '/docs(.*)',
   '/opengraph-image(.*)',
+  '/robots.txt',
+  '/sitemap.xml',
   '/unsubscribe(.*)',
 ]);
 
