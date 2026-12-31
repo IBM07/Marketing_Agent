@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { dispatchEmailBatch } from "@/lib/mail/dispatcher";
 import { getDailyEmailLimit } from "@/lib/mail/providerLimits";
+import { withUnsubscribeLink } from "@/lib/mail/unsubscribe";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +81,7 @@ export async function GET(req: Request) {
     // 7. Send the resumed emails
     const sendResults = await dispatchEmailBatch(
       userMailConfig,
-      logsToSend.map(l => ({ recipient: l.recipient, subject: l.subject, htmlContent: l.content }))
+      logsToSend.map(l => ({ recipient: l.recipient, subject: l.subject, htmlContent: withUnsubscribeLink(l.content, l.recipient, campaign.workspaceId) }))
     );
 
     // 8. Update each EmailLog status

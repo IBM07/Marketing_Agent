@@ -14,6 +14,7 @@ import {
 } from "@/lib/errors";
 import { dispatchEmailBatch } from "@/lib/mail/dispatcher";
 import { getDailyEmailLimit } from "@/lib/mail/providerLimits";
+import { withUnsubscribeLink } from "@/lib/mail/unsubscribe";
 import { logger } from "@/lib/logger";
 import { getOrCreateWorkspace } from "@/lib/workspace";
 /**
@@ -180,7 +181,7 @@ export const POST = apiHandler(async (req: Request) => {
       recipientsToSend.map((recipient) => ({
         recipient,
         subject,
-        htmlContent: linkifyText(safeContent).replace(/\n/g, "<br>"),
+        htmlContent: withUnsubscribeLink(linkifyText(safeContent).replace(/\n/g, "<br>"), recipient, campaign.workspaceId),
       }))
     );
   } else {
@@ -205,7 +206,7 @@ export const POST = apiHandler(async (req: Request) => {
           from: fromEmail,
           to: [recipient],
           subject,
-          html: linkifyText(safeContent).replace(/\n/g, "<br>"),
+          html: withUnsubscribeLink(linkifyText(safeContent).replace(/\n/g, "<br>"), recipient, campaign.workspaceId),
         }))
       );
 

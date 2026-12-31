@@ -13,6 +13,7 @@ const isPublicRoute = createRouteMatcher([
   '/terms(.*)',
   '/docs(.*)',
   '/opengraph-image(.*)',
+  '/unsubscribe(.*)',
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
