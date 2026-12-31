@@ -18,8 +18,8 @@ const sending = [
 
 const stack = ["Cerebras", "Groq", "Gemini", "Serper", "PostgreSQL", "Vercel Workflow"];
 
-/** A YouTube embed address, or a link to an .mp4 file. The section stays hidden until it is set. */
-const demoVideo = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL;
+/** A YouTube embed address, or a link to an .mp4 file, to show in place of the bundled walkthrough. */
+const demoVideo = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL || "/demo.mp4";
 
 export default function Home() {
   return (
@@ -66,20 +66,18 @@ export default function Home() {
           </div>
         </section>
 
-        {demoVideo && (
-          <section aria-labelledby="demo-title" className="border-b border-line">
-            <div className="mx-auto max-w-[1100px] px-5 py-24 sm:px-10">
-              <h2 id="demo-title" className="font-display text-h2 font-semibold">See a run, start to finish</h2>
-              <div className="panel mt-10 aspect-video overflow-hidden">
-                {/\.(mp4|webm)$/i.test(demoVideo) ? (
-                  <video src={demoVideo} controls preload="metadata" className="h-full w-full" />
-                ) : (
-                  <iframe src={demoVideo} title="HyperDrive AI demo" loading="lazy" allow="fullscreen; picture-in-picture" className="h-full w-full" />
-                )}
-              </div>
+        <section aria-labelledby="demo-title" className="border-b border-line">
+          <div className="mx-auto max-w-[1100px] px-5 py-24 sm:px-10">
+            <h2 id="demo-title" className="font-display text-h2 font-semibold">See a run, start to finish</h2>
+            <div className="panel mt-10 aspect-video overflow-hidden">
+              {/\.(mp4|webm)$/i.test(demoVideo) ? (
+                <video src={demoVideo} controls preload="metadata" className="h-full w-full" />
+              ) : (
+                <iframe src={demoVideo} title="HyperDrive AI demo" loading="lazy" allow="fullscreen; picture-in-picture" className="h-full w-full" />
+              )}
             </div>
-          </section>
-        )}
+          </div>
+        </section>
 
         <Story />
 

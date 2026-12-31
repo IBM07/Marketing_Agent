@@ -4,6 +4,10 @@ Describe who you want to reach in one sentence. HyperDrive searches the live web
 
 **[Open the live app](https://hyperdrive-ai.vercel.app)** · [Guide](https://hyperdrive-ai.vercel.app/docs) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
+![Describing an audience, the search finding and verifying leads, then a draft and a sent campaign](docs/demo.gif)
+
+**[Watch the full walkthrough (80 seconds)](https://hyperdrive-ai.vercel.app/demo.mp4)**. It uses made-up businesses, and waiting time is shortened.
+
 ## Use the live app
 
 You bring your own keys, so your usage and your data stay yours. Serper, Groq and Gemini have a free plan.
