@@ -5,16 +5,8 @@ import DashboardOverview from '../page';
 // Mock fetch API globally
 global.fetch = vi.fn();
 
-// Health response that indicates a healthy system (no banners)
-const healthyResponse = {
-  json: async () => ({
-    status: 'ok',
-    db: 'connected',
-    redis: 'connected',
-    serperCircuit: 'closed',
-    llmProviders: { cerebras: 'configured', groq: 'configured', gemini: 'configured' },
-  }),
-};
+const allReady = { serper: true, cerebras: true, groq: true, gemini: true, email: true };
+const setup = (ready = allReady) => ({ ok: true, json: async () => ({ ready }) });
 
 describe('DashboardOverview', () => {
   beforeEach(() => {
@@ -22,9 +14,9 @@ describe('DashboardOverview', () => {
   });
 
   it('renders loading state initially', () => {
-    // Health resolves immediately; campaigns + stats never resolve → keeps loading
+    // Setup resolves immediately; campaigns + stats never resolve → keeps loading
     (global.fetch as any)
-      .mockResolvedValueOnce(healthyResponse)           // /api/health
+      .mockResolvedValueOnce(setup())           // /api/settings
       .mockImplementationOnce(() => new Promise(() => {}))  // /api/campaigns — never resolves
       .mockImplementationOnce(() => new Promise(() => {})); // /api/stats — never resolves
 
@@ -34,7 +26,7 @@ describe('DashboardOverview', () => {
 
   it('renders stats after loading', async () => {
     (global.fetch as any)
-      .mockResolvedValueOnce(healthyResponse) // /api/health
+      .mockResolvedValueOnce(setup()) // /api/settings
       .mockResolvedValueOnce({               // /api/campaigns
         json: async () => ({ data: [{ id: '1', name: 'Campaign 1', status: 'ACTIVE' }] }),
       })
@@ -49,9 +41,20 @@ describe('DashboardOverview', () => {
     });
   });
 
+  it('tells a new user which keys to add', async () => {
+    (global.fetch as any)
+      .mockResolvedValueOnce(setup({ ...allReady, serper: false, email: false }))
+      .mockResolvedValue({ json: async () => ({ data: [] }) });
+
+    render(<DashboardOverview />);
+
+    expect(await screen.findByText(/add a Serper search key\./i)).toBeInTheDocument();
+    expect(screen.getByText(/To send campaigns/i)).toBeInTheDocument();
+  });
+
   it('renders empty state when no campaigns exist', async () => {
     (global.fetch as any)
-      .mockResolvedValueOnce(healthyResponse) // /api/health
+      .mockResolvedValueOnce(setup()) // /api/settings
       .mockResolvedValueOnce({               // /api/campaigns
         json: async () => ({ data: [] }),
       })
@@ -70,9 +73,9 @@ describe('DashboardOverview', () => {
     // Suppress console.error for this test
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    // Health rejects — but the dashboard catches all errors silently
+    // Setup rejects — but the dashboard catches all errors silently
     (global.fetch as any)
-      .mockRejectedValueOnce(new Error('Fetch failed')) // /api/health — silent fail
+      .mockRejectedValueOnce(new Error('Fetch failed')) // /api/settings — silent fail
       .mockRejectedValueOnce(new Error('Fetch failed')) // /api/campaigns
       .mockRejectedValueOnce(new Error('Fetch failed')); // /api/stats
 
@@ -84,4 +87,4 @@ describe('DashboardOverview', () => {
 
     consoleError.mockRestore();
   });
-});
+});

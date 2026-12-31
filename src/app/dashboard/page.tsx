@@ -2,58 +2,36 @@
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, ArrowRight, AlertTriangle, XCircle, X } from "lucide-react";
+import { Plus, ArrowRight, AlertTriangle, X } from "lucide-react";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, Metrics, PageHeader, SkeletonRows } from "@/components/ui/Layout";
 import { CampaignLedger, type CampaignSummary } from "@/components/dashboard/CampaignLedger";
 
-// ── Health Banner Types ─────────────────────────────────────────────────────
-interface HealthWarning {
-  id: string;
-  severity: "error" | "warning";
-  message: string;
-}
-
-interface Health {
-  db?: string;
-  redis?: string;
-  serperCircuit?: string;
-  serperApiKey?: string;
-  llmProviders?: { cerebras: string; groq: string; gemini: string };
-}
-
 type Stats = { activeCampaigns: number; totalSent: number; totalDelivered?: number; deliveryRate: string };
 
-function readWarnings(health: Health): HealthWarning[] {
-  const warnings: HealthWarning[] = [];
-  if (health.db === "error") {
-    warnings.push({ id: "db-error", severity: "error", message: "Database connection failed. The application cannot store or retrieve data." });
+type Ready = Record<"serper" | "cerebras" | "groq" | "gemini" | "email", boolean>;
+
+type SetupWarning = { id: string; message: string };
+
+function readWarnings(ready: Ready): SetupWarning[] {
+  const warnings: SetupWarning[] = [];
+  const ai = ready.cerebras || ready.groq || ready.gemini;
+  if (!ready.serper || !ai) {
+    const missing = [!ready.serper && "a Serper search key", !ai && "an AI key (Cerebras, Groq or Gemini)"].filter(Boolean);
+    warnings.push({ id: "keys", message: `To find leads, add ${missing.join(" and ")}. All of them have free plans.` });
   }
-  if (health.redis === "error") {
-    warnings.push({ id: "redis-error", severity: "error", message: "Redis is not connected. The lead generation pipeline will not work." });
-  }
-  const llm = health.llmProviders;
-  if (llm && llm.cerebras === "not_configured" && llm.groq === "not_configured" && llm.gemini === "not_configured") {
-    warnings.push({ id: "llm-none", severity: "warning", message: "No AI provider configured. Lead extraction is running in limited regex-only mode. Add your Groq API key in .env to unlock full extraction." });
-  }
-  if (health.serperCircuit === "open") {
-    warnings.push({ id: "serper-circuit", severity: "warning", message: "Search API circuit breaker is open. Will auto-reset in ~5 minutes." });
-  }
+  if (!ready.email) warnings.push({ id: "email", message: "To send campaigns, add your SMTP details or a Resend key." });
   return warnings;
 }
 
-function systemRows(h: Health): [string, string, boolean][] {
-  const searchReady = h.serperCircuit !== "open" && h.serperApiKey !== "not_configured";
-  const providers = (["cerebras", "groq", "gemini"] as const).map((key): [string, string, boolean] => {
-    const ok = h.llmProviders?.[key] === "configured";
-    return [key[0].toUpperCase() + key.slice(1), ok ? "Configured" : "Not set", ok];
-  });
+function setupRows(ready: Ready): [string, boolean][] {
   return [
-    ["Database", h.db === "connected" ? "Connected" : "Down", h.db === "connected"],
-    ["Queue", h.redis === "connected" ? "Connected" : "Down", h.redis === "connected"],
-    ["Web search", h.serperCircuit === "open" ? "Paused" : searchReady ? "Ready" : "No key", searchReady],
-    ...providers,
+    ["Web search", ready.serper],
+    ["Cerebras", ready.cerebras],
+    ["Groq", ready.groq],
+    ["Gemini", ready.gemini],
+    ["Email", ready.email],
   ];
 }
 
@@ -61,22 +39,15 @@ export default function DashboardOverview() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentCampaigns, setRecentCampaigns] = useState<CampaignSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [health, setHealth] = useState<Health | null>(null);
+  const [ready, setReady] = useState<Ready | null>(null);
   const [dismissedWarnings, setDismissedWarnings] = useState<Set<string>>(new Set());
 
-  // ── Fetch system health on mount ────────────────────────────────────────
   useEffect(() => {
-    const fetchHealth = async () => {
-      try {
-        const res = await fetch("/api/health");
-        // 503 still carries the report, and is exactly when the warning matters.
-        if (!res.ok && res.status !== 503) return;
-        setHealth(await res.json());
-      } catch {
-        // Silently ignore — health banner is advisory, not critical
-      }
-    };
-    fetchHealth();
+    // Advisory only: the overview still works when this cannot be read.
+    fetch("/api/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setReady(data?.ready ?? null))
+      .catch(() => setReady(null));
   }, []);
 
   useEffect(() => {
@@ -98,32 +69,32 @@ export default function DashboardOverview() {
     fetchData();
   }, []);
 
-  const warnings = health ? readWarnings(health).filter((w) => !dismissedWarnings.has(w.id)) : [];
+  const warnings = ready ? readWarnings(ready).filter((w) => !dismissedWarnings.has(w.id)) : [];
 
   return (
     <div className="space-y-6">
       <AnimatePresence>
-        {warnings.map((warning) => {
-          const Icon = warning.severity === "error" ? XCircle : AlertTriangle;
-          return (
-            <motion.div
-              key={warning.id}
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className={`flex items-start gap-3 rounded-lg border p-4 ${warning.severity === "error" ? "border-danger/40 bg-danger/5 text-danger" : "border-warn/35 bg-warn/5 text-warn"}`}
-            >
-              <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <p className="flex-1 text-sm leading-relaxed">{warning.message}</p>
-              <button onClick={() => setDismissedWarnings((prev) => new Set(prev).add(warning.id))} className="shrink-0 rounded p-1 hover:bg-surface-3" aria-label={`Dismiss ${warning.id} warning`}>
-                <X className="h-4 w-4" />
-              </button>
-            </motion.div>
-          );
-        })}
+        {warnings.map((warning) => (
+          <motion.div
+            key={warning.id}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="flex items-start gap-3 rounded-lg border border-warn/35 bg-warn/5 p-4 text-warn"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <p className="flex-1 text-sm leading-relaxed">
+              {warning.message}{" "}
+              <Link href="/dashboard/settings" className="font-semibold underline underline-offset-4">Open Settings</Link>
+            </p>
+            <button onClick={() => setDismissedWarnings((prev) => new Set(prev).add(warning.id))} className="shrink-0 rounded p-1 hover:bg-surface-3" aria-label={`Dismiss ${warning.id} warning`}>
+              <X className="h-4 w-4" />
+            </button>
+          </motion.div>
+        ))}
       </AnimatePresence>
 
-      <PageHeader title="Overview" lead="Where your campaigns and your system stand right now.">
+      <PageHeader title="Overview" lead="Where your campaigns and your setup stand right now.">
         <ButtonLink href="/dashboard/campaigns/new" data-magnetic>
           <Plus className="h-4 w-4" aria-hidden /> New Campaign
         </ButtonLink>
@@ -139,7 +110,7 @@ export default function DashboardOverview() {
         ]}
       />
 
-      <div className={`grid grid-cols-1 items-start gap-6 ${health ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
+      <div className={`grid grid-cols-1 items-start gap-6 ${ready ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
         <section aria-labelledby="recent" className="panel overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <h2 id="recent" className="font-display text-lg font-semibold">Recent campaigns</h2>
@@ -156,17 +127,17 @@ export default function DashboardOverview() {
           )}
         </section>
 
-        {health && (
+        {ready && (
           <section aria-labelledby="system" className="panel">
-            <h2 id="system" className="border-b border-line px-5 py-4 font-display text-lg font-semibold">System</h2>
+            <h2 id="system" className="border-b border-line px-5 py-4 font-display text-lg font-semibold">Your setup</h2>
             <dl className="px-5 py-2">
-              {systemRows(health).map(([name, state, ok]) => (
+              {setupRows(ready).map(([name, ok]) => (
                 <div key={name} className="flex items-center justify-between border-b border-line/60 py-3 text-sm last:border-0">
                   <dt className="flex items-center gap-2.5">
                     <span className={`h-1.5 w-1.5 ${ok ? "bg-signal" : "bg-line-strong"}`} aria-hidden />
                     {name}
                   </dt>
-                  <dd className="label">{state}</dd>
+                  <dd className="label">{ok ? "Ready" : "Not set"}</dd>
                 </div>
               ))}
             </dl>

@@ -1,33 +1,27 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# HyperDrive AI — Fully Self-Contained Docker Stack
+# HyperDrive AI: everything needed to run it on your own machine.
 #
-# Usage:
-#   1. Copy .env.example → .env and fill in your API keys
-#   2. Run: docker compose up -d
-#   3. Open: http://localhost:3000
-#   4. Verify: curl http://localhost:3000/api/health
+#   1. cp .env.example .env      and fill in the values marked REQUIRED
+#   2. docker compose up --build -d
+#   3. open http://localhost:3000
 #
 # Services:
-#   postgres     — PostgreSQL 16 database (persistent volume)
-#   redis        — Redis message broker for BullMQ queues
-#   migrate      — Short-lived init container that runs `prisma db push` then exits
-#   app          — Next.js web server (port 3000)
-#   worker       — BullMQ async pipeline workers (discovery + extraction + validation + email-status poller)
-#   browserless  — Optional headless Chrome for JS-rendered site scraping (port 3001)
-#
-# The `app` and `worker` services share the same .env file, Postgres, and Redis.
-# They are decoupled — either can be restarted independently without affecting the other.
-# ─────────────────────────────────────────────────────────────────────────────
+#   postgres     database, also used as the job queue
+#   migrate      applies database migrations, then exits
+#   app          the web app, which also runs the background work
+#   browserless  optional headless Chrome for pages that need JavaScript
+
+x-build: &build
+  context: .
+  args:
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+    NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+    NEXT_PUBLIC_DEMO_VIDEO_URL: ${NEXT_PUBLIC_DEMO_VIDEO_URL:-}
+
+x-database-url: &database-url ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
 
 services:
-  # ── PostgreSQL Database ───────────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    # ⚠️ Ports are intentionally NOT exposed to the host.
-    # postgres is only reachable by other services inside the Docker network.
-    # Uncomment the block below ONLY for local debugging — NEVER on a production VPS.
-    # ports:
-    #   - "5432:5432"
     environment:
       POSTGRES_USER: hyperdrive
       POSTGRES_PASSWORD: hyperdrive
@@ -42,123 +36,39 @@ services:
       start_period: 10s
       retries: 5
 
-  # ── Database Migration (init-container pattern) ─────────────────────────────
-  # Runs `prisma db push` using the full builder image (all node_modules present),
-  # then exits. App and worker wait for this to complete before starting.
   migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: migrate
-      args:
-        DATABASE_URL: ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
+    build: *build
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
+      DATABASE_URL: *database-url
     depends_on:
       postgres:
         condition: service_healthy
+    command: npm run db:setup
+    healthcheck:
+      disable: true
     restart: "no"
 
-  # ── Next.js Web App ────────────────────────────────────────────────────────
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        # Pass build-time ARGs so Next.js can embed public env vars at build time
-        DATABASE_URL: ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
-        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-        CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY}
-        NEXT_PUBLIC_CLERK_SIGN_IN_URL: ${NEXT_PUBLIC_CLERK_SIGN_IN_URL:-/sign-in}
-        NEXT_PUBLIC_CLERK_SIGN_UP_URL: ${NEXT_PUBLIC_CLERK_SIGN_UP_URL:-/sign-up}
-        NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: ${NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL:-/dashboard}
-        NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: ${NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL:-/dashboard}
-        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+    build: *build
+    # Reachable from this machine only. To publish it, put a reverse proxy in front that
+    # blocks /.well-known/workflow/, which the app uses to call itself.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file: .env
     environment:
-      # Use DATABASE_URL from .env if set (e.g. Neon/Supabase), otherwise fall back to local Docker postgres.
-      # Same for Redis — falls back to the bundled Redis container if REDIS_URL is not set.
-      DATABASE_URL: ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      DATABASE_URL: *database-url
       BROWSERLESS_URL: ${BROWSERLESS_URL:-http://browserless:3000}
     depends_on:
       migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 10s
-      start_period: 60s
-      retries: 3
 
-  # ── BullMQ Pipeline Workers ────────────────────────────────────────────────
-  worker:
-    build:
-      context: .
-      dockerfile: Dockerfile.worker
-      args:
-        DATABASE_URL: ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
-    env_file: .env
-    environment:
-      # Use DATABASE_URL from .env if set (e.g. Neon/Supabase), otherwise fall back to local Docker postgres.
-      # Same for Redis — falls back to the bundled Redis container if REDIS_URL is not set.
-      DATABASE_URL: ${DATABASE_URL:-postgresql://hyperdrive:hyperdrive@postgres:5432/hyperdrive_db}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      BROWSERLESS_URL: ${BROWSERLESS_URL:-http://browserless:3000}
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "pgrep", "-f", "worker-server"]
-      interval: 30s
-      timeout: 10s
-      start_period: 30s
-      retries: 3
-
-  # ── Redis (BullMQ message broker) ─────────────────────────────────────────
-  redis:
-    image: redis:7-alpine
-    # ⚠️ Ports are intentionally NOT exposed to the host.
-    # redis is only reachable by other services inside the Docker network.
-    # Uncomment the block below ONLY for local debugging — NEVER on a production VPS.
-    # ports:
-    #   - "6379:6379"
-    volumes:
-      - redis_data:/data
-    restart: unless-stopped
-    # Persist data to disk so queued jobs survive a Redis restart
-    command: redis-server --appendonly yes
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      start_period: 10s
-      retries: 5
-
-  # ── Browserless Chrome (optional) ─────────────────────────────────────────
-  # Only needed for scraping JavaScript-rendered pages (e.g., React/Vue SPAs).
-  # If you don't need JS rendering, comment out this service block.
   browserless:
     image: ghcr.io/browserless/chromium:latest
-    ports:
-      - "3001:3000"
     restart: unless-stopped
     environment:
-      # Disable token auth for local development (not suitable for production)
-      TOKEN: ""
       MAX_CONCURRENT_SESSIONS: "5"
       TIMEOUT: "30000"
-    # No healthcheck — Browserless exposes /json endpoint but it starts slowly
 
 volumes:
-  # Named volumes — persist data across container restarts
   postgres_data:
-  redis_data:

@@ -1,5 +1,6 @@
 import { createRequire } from 'module';
 import bundleAnalyzer from '@next/bundle-analyzer';
+import { withWorkflow } from 'workflow/next';
 
 const require = createRequire(import.meta.url);
 const withBundleAnalyzer = bundleAnalyzer({
@@ -8,7 +9,6 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
   reactStrictMode: true,
   async headers() {
     return [
@@ -40,4 +40,4 @@ const nextConfig = {
   },
 };
 
-export default withBundleAnalyzer(nextConfig);
+export default withWorkflow(withBundleAnalyzer(nextConfig));

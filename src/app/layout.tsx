@@ -12,7 +12,7 @@ const mono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: 
 
 const title = "HyperDrive AI | Verified leads from the live web";
 const description =
-  "Describe an audience in one sentence. HyperDrive searches the live web, extracts contacts, checks each one against its source, and sends your campaign. Self-hosted and open source.";
+  "Describe an audience in one sentence. HyperDrive searches the live web, extracts contacts, checks each one against its source, and sends your campaign. Free and open source.";
 const url = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 export const metadata: Metadata = {

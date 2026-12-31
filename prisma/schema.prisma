@@ -46,6 +46,11 @@ model User {
   senderEmail  String?
   senderName   String?
   resendApiKey String?     // Encrypted in the DB using AES-256-GCM
+  // Search and AI keys each user brings. All encrypted in the DB using AES-256-GCM.
+  serperApiKey   String?
+  cerebrasApiKey String?
+  groqApiKey     String?
+  geminiApiKey   String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   workspaces   Workspace[]
@@ -131,6 +136,7 @@ model EmailLog {
   status        EmailStatus @default(PENDING)
   resendId      String?     @unique
   smtpMessageId String?     @unique
+  error         String?     // Why the send failed, shown on the campaign page
   sentAt        DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt

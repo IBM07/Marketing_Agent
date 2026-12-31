@@ -2,10 +2,8 @@ import * as cheerio from "cheerio";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { extractContactSegments } from "./filter";
 import { regexExtractContacts, decodeCfEmails } from "./regex-extractor";
-import { KeyRotationLLMClient, LeadExtractionPayload } from "../ai/rotation-client";
+import type { LLMClient, LeadExtractionPayload } from "../ai/client";
 import { logger } from "../logger";
-
-const llmClient = new KeyRotationLLMClient();
 
 // ---------------------------------------------------------------------------
 // Browserless fallback — fetches JS-rendered HTML via a headless Chromium
@@ -81,6 +79,7 @@ const NOISE_SELECTORS = [
  * Otherwise falls back through Cerebras → Groq → Gemini.
  */
 export async function extractLeadsFromUrl(
+  llm: LLMClient,
   url: string,
   instruction?: string
 ): Promise<{
@@ -248,25 +247,7 @@ export async function extractLeadsFromUrl(
       }
     `;
 
-    // Primary: Cerebras (1M tokens/day free tier)
-    let result = await llmClient.extractWithCerebras(structurePrompt, filteredText);
-
-    if (!result) {
-      logger.warn("[EXTRACTION] Cerebras failed, falling back to Groq");
-      result = await llmClient.extractWithGroq(structurePrompt, filteredText);
-    }
-
-    if (!result) {
-      logger.warn("[EXTRACTION] Groq failed, falling back to Gemini");
-      result = await llmClient.extractWithGemini(structurePrompt, filteredText);
-    }
-
-    // Task 2.3: extractWithGemini now returns null on exhaustion instead of throwing.
-    // If all three providers failed, skip this URL gracefully.
-    if (!result) {
-      logger.warn(`[EXTRACTION] All LLM providers exhausted for ${url} — skipping`);
-      return null;
-    }
+    const result = await llm.json<LeadExtractionPayload>(structurePrompt, filteredText);
 
     return {
       data: result,
@@ -276,7 +257,7 @@ export async function extractLeadsFromUrl(
     };
   } catch (error: unknown) {
     // AbortError = request timed out — expected for slow/blocked sites
-    if (error instanceof Error && error.name === "AbortError") {
+    if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
       logger.warn(`[EXTRACTION] Timeout fetching ${url} — skipping`);
     } else {
       logger.error(`[EXTRACTION_ERROR] Failed on ${url}:`, error);

@@ -23,6 +23,10 @@ const sections: [string, string][] = [
     "We work hard to protect our users from unauthorized access to or unauthorized alteration, disclosure, or destruction of information we hold. In particular, we encrypt many of our services using SSL and encrypt passwords in transit and at rest.",
   ],
   [
+    "Your Keys and Leads",
+    "Search, AI and email keys you add in Settings are encrypted before they are stored, are used only for the runs and campaigns you start, and are never shown again. To do that work, your prompts, the public pages found and your emails are sent to the providers whose keys you added, such as Serper, Cerebras, Groq, Google or your mail service. You can remove a key in Settings at any time. Leads and campaigns are visible only in your own workspace.",
+  ],
+  [
     "Your Choices",
     "You may update, correct, or delete your account information at any time by logging into your online account. You can also contact us to request access to, correction, or deletion of any personal information that you have provided to us.",
   ],

@@ -16,7 +16,10 @@ const sending = [
   ["Opt-outs honoured", "Unsubscribed addresses are stored per workspace and filtered before every send."],
 ];
 
-const stack = ["Cerebras", "Groq", "Gemini", "Serper", "PostgreSQL", "Redis"];
+const stack = ["Cerebras", "Groq", "Gemini", "Serper", "PostgreSQL", "Vercel Workflow"];
+
+/** A YouTube embed address, or a link to an .mp4 file. The section stays hidden until it is set. */
+const demoVideo = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL;
 
 export default function Home() {
   return (
@@ -63,14 +66,29 @@ export default function Home() {
           </div>
         </section>
 
+        {demoVideo && (
+          <section aria-labelledby="demo-title" className="border-b border-line">
+            <div className="mx-auto max-w-[1100px] px-5 py-24 sm:px-10">
+              <h2 id="demo-title" className="font-display text-h2 font-semibold">See a run, start to finish</h2>
+              <div className="panel mt-10 aspect-video overflow-hidden">
+                {/\.(mp4|webm)$/i.test(demoVideo) ? (
+                  <video src={demoVideo} controls preload="metadata" className="h-full w-full" />
+                ) : (
+                  <iframe src={demoVideo} title="HyperDrive AI demo" loading="lazy" allow="fullscreen; picture-in-picture" className="h-full w-full" />
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
         <Story />
 
         <section aria-labelledby="send-title" className="border-t border-line bg-surface-1">
           <div className="mx-auto grid max-w-[1360px] grid-cols-1 gap-12 px-5 py-28 sm:px-10 lg:grid-cols-[4fr_8fr]">
             <div>
               <h2 id="send-title" className="font-display text-h2 font-semibold">Then send, on your terms</h2>
-              <p className="mt-5 max-w-[40ch] leading-7 text-ink-2">Self-hosted and open source. Your leads live in your database.</p>
-              <ButtonLink href="/docs" variant="outline" className="mt-7">Read the setup guide</ButtonLink>
+              <p className="mt-5 max-w-[40ch] leading-7 text-ink-2">Free and open source. Use it here with your own keys, or run it on your own machine.</p>
+              <ButtonLink href="/docs" variant="outline" className="mt-7">Read the guide</ButtonLink>
             </div>
             <dl className="border-t border-line">
               {sending.map(([term, detail]) => (

@@ -70,7 +70,8 @@ export function StepLeads(p: Props) {
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden />
               <p className="min-w-0 break-words">
                 <strong className="tabular">{p.scrapeResult.leadsExtracted}</strong> leads found
-                {p.scrapeResult.companySamples.length > 0 && <>, including {p.scrapeResult.companySamples.join(", ")}</>}.
+                {p.scrapeResult.companySamples.length > 0 && <>, including {p.scrapeResult.companySamples.join(", ")}</>}.{" "}
+                <button type="button" onClick={p.onDismissError} className="text-signal underline underline-offset-4">Search again</button>
               </p>
             </div>
           )}

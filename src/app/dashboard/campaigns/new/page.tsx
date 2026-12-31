@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
@@ -18,6 +18,10 @@ const steps = [
   { name: "Offer", title: "Value Proposition", lead: "What are you offering them?" },
   { name: "Review", title: "Review and activate", lead: "Read the draft before anything is sent." },
 ];
+
+/** Remembers the current search, so that it can be picked up after the page was closed. */
+const JOB_KEY = "hyperdrive:search-job";
+const forgetJob = () => localStorage.removeItem(JOB_KEY);
 
 export default function NewCampaign() {
   const router = useRouter();
@@ -120,6 +124,73 @@ export default function NewCampaign() {
   };
 
 
+  // Follows a search until it ends, whether it was started just now or on an earlier visit.
+  const followJob = async (jobId: string, signal: { stopped: boolean }) => {
+    setIsScraping(true);
+    setActiveJobId(jobId);
+    try {
+      let final;
+      for (;;) {
+        const res = await fetch(`/api/agent/status?jobId=${jobId}`).catch(() => null);
+        if (signal.stopped) return;
+        if (res && (res.status === 403 || res.status === 404)) {
+          forgetJob(); // Deleted, or started from another account in this browser
+          return;
+        }
+        if (res?.ok) {
+          const status = await res.json();
+          setJobProgress(status);
+          if (status.status === "DONE" || status.status === "FAILED") {
+            final = status;
+            break;
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        if (signal.stopped) return;
+      }
+
+      if (final.status === "FAILED" && final.leadsFound === 0) {
+        setScrapeError(final.errorMessage || "The search failed. Try again.");
+        forgetJob();
+        return;
+      }
+      if (final.leadsFound === 0) {
+        setScrapeError("No leads found. Try broadening your search description.");
+        forgetJob();
+        return;
+      }
+
+      const leadsRes = await fetch(`/api/leads?jobId=${jobId}&limit=500`);
+      if (!leadsRes.ok) throw new Error("Leads could not be loaded");
+      const leads: { email: string; companyName: string }[] = (await leadsRes.json()).data ?? [];
+      if (signal.stopped) return;
+      setRecipientsList(leads.map((l) => l.email));
+      setScrapeResult({
+        leadsExtracted: leads.length,
+        companySamples: Array.from(new Set(leads.map((l) => l.companyName))).slice(0, 3),
+      });
+    } catch {
+      if (!signal.stopped) setScrapeError("Network error. Please try again.");
+    } finally {
+      if (!signal.stopped) setIsScraping(false);
+    }
+  };
+
+  const savedCampaign = useRef<{ id: string } | null>(null);
+  const following = useRef({ stopped: false });
+
+  // Pick up a search that was still running, or finished, while the page was closed.
+  useEffect(() => {
+    const signal = { stopped: false };
+    following.current = signal;
+    const jobId = localStorage.getItem(JOB_KEY);
+    if (jobId) followJob(jobId, signal);
+    return () => {
+      following.current.stopped = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleScrape = async () => {
     if (!scrapePrompt.trim()) return;
     setIsScraping(true);
@@ -129,76 +200,21 @@ export default function NewCampaign() {
     setJobProgress(null);
 
     try {
-      // Step 1: Submit the job — returns immediately with { jobId }
       const res = await fetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: scrapePrompt }),
       });
       const data = await res.json();
-
-      if (!res.ok || !data.success || !data.jobId) {
-        setScrapeError(data.error || "Failed to start scraping job. Try again.");
+      if (!res.ok || !data.jobId) {
+        setScrapeError(data.error || "Failed to start the search. Try again.");
         setIsScraping(false);
         return;
       }
-
-      const jobId: string = data.jobId;
-      setActiveJobId(jobId);
-
-      // Step 2: Poll /api/agent/status every 3 seconds until DONE or FAILED
-      await new Promise<void>((resolve) => {
-        const poll = setInterval(async () => {
-          try {
-            const statusRes = await fetch(`/api/agent/status?jobId=${jobId}`);
-            if (!statusRes.ok) return; // transient error — keep polling
-            const status = await statusRes.json();
-
-            setJobProgress({
-              status: status.status,
-              totalUrls: status.totalUrls,
-              processedUrls: status.processedUrls,
-              leadsFound: status.leadsFound,
-              progressPct: status.progressPct,
-            });
-
-            if (status.status === "DONE" || status.status === "FAILED") {
-              clearInterval(poll);
-              resolve();
-            }
-          } catch {
-            // network hiccup — keep polling
-          }
-        }, 3000);
-      });
-
-      // Step 3: Evaluate final state
-      const finalStatus = await fetch(`/api/agent/status?jobId=${jobId}`).then(r => r.json());
-
-      if (finalStatus.status === "FAILED") {
-        setScrapeError(finalStatus.errorMessage || "Pipeline job failed. Try again.");
-        return;
-      }
-
-      if (finalStatus.leadsFound === 0) {
-        setScrapeError("No leads found. Try broadening your search description.");
-        return;
-      }
-
-      // Fetch the actual lead emails from the leads API for this workspace
-      // so we can populate recipientsList for the campaign
-      const leadsRes = await fetch(`/api/leads?jobId=${jobId}&limit=500`);
-      const leadsData = await leadsRes.json();
-      const leads: { email: string; companyName: string }[] = leadsData.data || leadsData || [];
-
-      setRecipientsList(leads.map((l) => l.email));
-      setScrapeResult({
-        leadsExtracted: finalStatus.leadsFound,
-        companySamples: leads.slice(0, 3).map((l) => l.companyName),
-      });
+      localStorage.setItem(JOB_KEY, data.jobId);
+      await followJob(data.jobId, following.current);
     } catch {
       setScrapeError("Network error. Please try again.");
-    } finally {
       setIsScraping(false);
     }
   };
@@ -236,20 +252,24 @@ export default function NewCampaign() {
     }
     setIsSaving(true);
     try {
-      const campRes = await fetch("/api/campaigns", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formData.name,
-          goal: formData.goal,
-          targetAudience: formData.niche,
-        }),
-      });
-      if (!campRes.ok) {
-        const errBody = await campRes.json().catch(() => ({}));
-        throw new Error(errBody.error || `Server returned ${campRes.status}`);
+      // A second try after a failed send reuses the campaign saved by the first.
+      let campaign = savedCampaign.current;
+      if (!campaign) {
+        const campRes = await fetch("/api/campaigns", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: formData.name,
+            goal: formData.goal,
+            targetAudience: formData.niche,
+          }),
+        });
+        if (!campRes.ok) {
+          const errBody = await campRes.json().catch(() => ({}));
+          throw new Error(errBody.error || `Server returned ${campRes.status}`);
+        }
+        campaign = savedCampaign.current = (await campRes.json()) as { id: string };
       }
-      const campaign = await campRes.json();
 
       if (recipientsList.length > 0) {
         const sendRes = await fetch("/api/campaigns/send", {
@@ -262,38 +282,20 @@ export default function NewCampaign() {
             content: generatedCopy,
           }),
         });
-        const sendData = await sendRes.json();
-        if (!sendRes.ok && sendRes.status === 429) {
-          // Don't show error — campaign saved, partial is expected
-          setIsSaving(false);
-          setIsSuccess(true);
-          // Redirect to campaign detail instead of dashboard so user sees the PARTIAL banner
-          setTimeout(() => router.push(`/dashboard/campaigns/${campaign.id}`), 2000);
-          return;
-        }
-
         if (!sendRes.ok) {
-          throw new Error(sendData.error || sendData.message || "Failed to send emails. Check your mail configuration.");
-        }
-
-        // If partial send (some sent, some skipped) — still show success
-        if (sendData.isPartial) {
-          setIsSaving(false);
-          setIsSuccess(true);
-          setTimeout(() => router.push(`/dashboard/campaigns/${campaign.id}`), 2000);
-          return;
+          const sendData = await sendRes.json().catch(() => ({}));
+          throw new Error(sendData.error || "Failed to send emails. Check your mail configuration.");
         }
       }
 
+      forgetJob();
       setIsSaving(false);
       setIsSuccess(true);
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 2000);
+      setTimeout(() => router.push(`/dashboard/campaigns/${campaign.id}`), 1500);
     } catch (e) {
       console.error(e);
       const msg = e instanceof Error ? e.message : "Unknown error";
-      toast(`Error saving campaign: ${msg}`);
+      toast(msg);
       setIsSaving(false);
     }
   };
@@ -377,8 +379,10 @@ export default function NewCampaign() {
                       scrapeError={scrapeError}
                       onScrape={handleScrape}
                       onDismissError={() => {
+                        forgetJob();
                         setScrapeError(null);
                         setScrapeResult(null);
+                        setRecipientsList([]);
                       }}
                       onFile={handleFileUpload}
                       fileName={fileName}

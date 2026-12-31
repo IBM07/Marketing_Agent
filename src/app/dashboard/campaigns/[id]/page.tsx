@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, Metrics, PageHeader, SkeletonRows } from "@/components/ui/Layout";
+import { toast } from "@/components/ui/Toast";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { FAILED_STATUSES, OPENED_STATUSES, SENT_STATUSES } from "@/lib/email-status";
 
@@ -15,6 +16,7 @@ type EmailLog = {
   status: string;
   createdAt: string;
   resendId?: string | null;
+  error?: string | null;
 };
 
 type Campaign = {
@@ -32,20 +34,43 @@ export default function CampaignDetailsPage({ params: paramsPromise }: { params:
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("ALL");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/campaigns/${params.id}`);
+      if (res.ok) setCampaign(await res.json());
+    } catch (err) {
+      console.error("Failed to fetch campaign details", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [params.id]);
 
   useEffect(() => {
-    const fetchCampaign = async () => {
-      try {
-        const res = await fetch(`/api/campaigns/${params.id}`);
-        if (res.ok) setCampaign(await res.json());
-      } catch (err) {
-        console.error("Failed to fetch campaign details", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchCampaign();
-  }, [params.id]);
+    load();
+  }, [load]);
+
+  // Follow a send while it runs.
+  const queued = campaign?.emailLogs?.filter((l) => l.status === "PENDING").length ?? 0;
+  useEffect(() => {
+    if (queued === 0) return;
+    const timer = setInterval(load, 4000);
+    return () => clearInterval(timer);
+  }, [queued, load]);
+
+  const refreshStatus = async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch(`/api/campaigns/${params.id}/refresh`, { method: "POST" });
+      if (!res.ok) toast(res.status === 429 ? "Please wait a minute before checking again." : "Could not check delivery. Try again later.");
+      await load();
+    } catch {
+      toast("Network error. Please try again.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   if (loading) {
     return <div className="panel"><SkeletonRows rows={8} label="Loading campaign" /></div>;
@@ -69,7 +94,7 @@ export default function CampaignDetailsPage({ params: paramsPromise }: { params:
   const failed = count(FAILED_STATUSES);
   const skipped = count(["QUOTA_EXCEEDED"]);
   // SMTP sends carry no resendId, so opens and clicks cannot be observed.
-  const isSMTPCampaign = logs.length > 0 && logs.every((l) => !l.resendId);
+  const isSMTPCampaign = sent > 0 && logs.every((l) => !l.resendId);
 
   const shown = status === "ALL" ? logs : logs.filter((l) => l.status === status);
   const totalPages = Math.max(1, Math.ceil(shown.length / logsPerPage));
@@ -85,13 +110,22 @@ export default function CampaignDetailsPage({ params: paramsPromise }: { params:
           <ArrowLeft className="h-4 w-4" aria-hidden /> Campaigns
         </Link>
         <PageHeader title={campaign.name} lead={<span className="break-all font-mono text-xs text-ink-3">{campaign.id}</span>}>
+          {logs.some((l) => l.resendId) && (
+            <Button variant="outline" size="sm" onClick={refreshStatus} busy={refreshing}>Refresh status</Button>
+          )}
           <StatusBadge status={campaign.status} />
         </PageHeader>
       </div>
 
+      {queued > 0 && (
+        <div role="status" className="rounded-lg border border-signal/30 bg-signal/10 p-4 text-sm">
+          <strong className="tabular">Sending: {queued} left.</strong> You can close this page. Sending carries on.
+        </div>
+      )}
+
       {campaign.status === "PARTIAL" && (
         <div className="rounded-lg border border-warn/35 bg-warn/5 p-4 text-sm text-warn">
-          <strong>Daily send limit reached.</strong> {skipped > 0 ? `${skipped} recipients are waiting. ` : ""}They resume automatically when quota returns.
+          <strong>Daily send limit reached.</strong> {skipped > 0 ? `${skipped} recipients are waiting. ` : ""}They resume automatically, once a day.
         </div>
       )}
 
@@ -150,7 +184,10 @@ export default function CampaignDetailsPage({ params: paramsPromise }: { params:
                     <tr key={log.id}>
                       <td className="font-mono text-xs">{log.recipient}</td>
                       <td className="max-w-[16rem] truncate text-ink-2" title={log.subject}>{log.subject}</td>
-                      <td><StatusBadge status={log.status} /></td>
+                      <td>
+                        <StatusBadge status={log.status} />
+                        {log.error && <p className="mt-1 max-w-[18rem] break-words text-xs text-ink-3">{log.error}</p>}
+                      </td>
                       <td className="tabular whitespace-nowrap !text-right font-mono text-xs text-ink-3">{new Date(log.createdAt).toLocaleString()}</td>
                     </tr>
                   ))}

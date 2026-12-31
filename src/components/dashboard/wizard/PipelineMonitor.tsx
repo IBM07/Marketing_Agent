@@ -11,7 +11,7 @@ export type JobProgress = {
 const MAX_DOTS = 80;
 
 const headline: Record<string, string> = {
-  QUEUED: "Queued, waiting for a worker",
+  QUEUED: "Queued",
   RUNNING: "Pipeline running",
   DONE: "Run complete",
   FAILED: "Run failed",
@@ -34,7 +34,11 @@ export function PipelineMonitor({ jobId, progress }: { jobId: string | null; pro
       <div className="flex items-center gap-3 border-b border-line px-5 py-3">
         <span className="h-2 w-2 animate-pulse rounded-full bg-signal" aria-hidden />
         <p className="label !text-ink-2">
-          {!jobId ? "Submitting job" : headline[progress?.status ?? ""] ?? "Starting"}
+          {!jobId
+            ? "Submitting job"
+            : total > 0 && done >= total && progress?.status === "RUNNING"
+              ? "Pages read, now verifying leads"
+              : headline[progress?.status ?? ""] ?? "Starting"}
         </p>
         <p className="tabular ml-auto font-mono text-xs text-ink-3">{Math.round(progress?.progressPct ?? 0)}%</p>
       </div>
@@ -66,6 +70,7 @@ export function PipelineMonitor({ jobId, progress }: { jobId: string | null; pro
           </div>
         ))}
       </dl>
+      <p className="border-t border-line px-5 py-3 text-xs text-ink-3">This takes a few minutes. You can close this page: the search carries on, and you will find it here when you come back.</p>
     </div>
   );
 }
