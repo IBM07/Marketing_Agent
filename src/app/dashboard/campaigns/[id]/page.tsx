@@ -53,11 +53,12 @@ export default function CampaignDetailsPage({ params: paramsPromise }: { params:
 
   // Follow a send while it runs.
   const queued = campaign?.emailLogs?.filter((l) => l.status === "PENDING").length ?? 0;
+  const sending = queued > 0 || (campaign?.status === "ACTIVE" && campaign.emailLogs.length > 0);
   useEffect(() => {
-    if (queued === 0) return;
+    if (!sending) return;
     const timer = setInterval(load, 4000);
     return () => clearInterval(timer);
-  }, [queued, load]);
+  }, [sending, load]);
 
   const refreshStatus = async () => {
     setRefreshing(true);
@@ -132,7 +133,7 @@ export default function CampaignDetailsPage({ params: paramsPromise }: { params:
       <Metrics
         label="Campaign results"
         items={[
-          { name: "Open rate", value: `${sent > 0 ? ((opened / sent) * 100).toFixed(1) : "0"}%`, tone: "text-signal" },
+          { name: "Open rate", value: isSMTPCampaign ? "–" : `${sent > 0 ? ((opened / sent) * 100).toFixed(1) : "0"}%`, tone: "text-signal" },
           { name: "Bounced or failed", value: failed, tone: failed > 0 ? "text-danger" : "" },
           { name: "Waiting on quota", value: skipped, tone: skipped > 0 ? "text-warn" : "" },
         ]}

@@ -35,7 +35,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <p className="relative max-w-[14ch] font-display text-h1 font-semibold">
           Verified leads from the <span className="text-signal">live web.</span>
         </p>
-        <p className="relative text-sm text-ink-3">Self-hosted and open source.</p>
+        <p className="relative text-sm text-ink-3">Free and open source.</p>
       </aside>
       <main className="flex flex-col items-center justify-center gap-8 px-4 py-12">
         <Link href="/" className="lg:hidden"><Wordmark /></Link>

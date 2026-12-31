@@ -38,7 +38,7 @@ enum EmailStatus {
 model User {
   id           String      @id @default(uuid())
   clerkId      String      @unique
-  email        String      @unique
+  email        String      // Not unique: someone may delete their account and sign up again
   smtpHost     String?
   smtpPort     Int?
   smtpUser     String?

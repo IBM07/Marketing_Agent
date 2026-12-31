@@ -12,6 +12,7 @@
  */
 
 import { currentUser } from "@clerk/nextjs/server";
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { UnauthorizedError } from "@/lib/errors";
 
@@ -35,7 +36,7 @@ export async function getOrCreateWorkspace(clerkUserId: string) {
       clerkUser.emailAddresses[0]?.emailAddress ||
       `${clerkUserId}@placeholder.com`;
 
-    user = await prisma.user.create({
+    const create = prisma.user.create({
       data: {
         clerkId: clerkUserId,
         email,
@@ -46,6 +47,15 @@ export async function getOrCreateWorkspace(clerkUserId: string) {
         },
       },
       include: { workspaces: true },
+    });
+    user = await create.catch(async (err) => {
+      // The dashboard sends several requests at once, so another one may have just created this user.
+      const isDuplicate = err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+      const existing = isDuplicate
+        ? await prisma.user.findUnique({ where: { clerkId: clerkUserId }, include: { workspaces: true } })
+        : null;
+      if (!existing) throw err;
+      return existing;
     });
   } else if (user.workspaces.length === 0) {
     // User exists but somehow has no workspace — create one

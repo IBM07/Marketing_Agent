@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 import { apiHandler } from "@/lib/api-handler";
 import { UnauthorizedError } from "@/lib/errors";
+import { SENT_STATUSES } from "@/lib/email-status";
 
 export const GET = apiHandler(async (_req: Request) => {
   const { userId } = await auth();
@@ -22,7 +23,7 @@ export const GET = apiHandler(async (_req: Request) => {
       activeCampaigns: 0,
       totalSent: 0,
       totalDelivered: 0,
-      deliveryRate: "0%"
+      deliveryRate: "–"
     });
   }
 
@@ -46,20 +47,21 @@ export const GET = apiHandler(async (_req: Request) => {
     },
     select: {
       status: true,
+      resendId: true,
     }
   });
 
-  const totalSent = emailLogs.filter(log => ["SENT", "DELIVERED", "OPENED", "CLICKED"].includes(log.status)).length;
+  const totalSent = emailLogs.filter(log => SENT_STATUSES.includes(log.status)).length;
   const totalDelivered = emailLogs.filter(log => ["DELIVERED", "OPENED", "CLICKED"].includes(log.status)).length;
   
-  const deliveryRate = totalSent > 0 
-    ? `${((totalDelivered / totalSent) * 100).toFixed(1)}%` 
-    : "0%";
+  // Only Resend reports deliveries. With SMTP there is nothing to report, which is not the same as 0%.
+  const tracked = emailLogs.filter(log => log.resendId && SENT_STATUSES.includes(log.status)).length;
+  const deliveryRate = tracked > 0 ? `${((totalDelivered / tracked) * 100).toFixed(1)}%` : "–";
 
   return NextResponse.json({
     activeCampaigns,
     totalSent,
-    totalDelivered,
+    totalDelivered: totalSent > 0 && tracked === 0 ? null : totalDelivered,
     deliveryRate
   });
 });

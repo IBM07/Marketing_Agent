@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/prisma";
 import { apiHandler } from "@/lib/api-handler";
 import { UnauthorizedError } from "@/lib/errors";
+import { SENT_STATUSES } from "@/lib/email-status";
 
 export const GET = apiHandler(async (_req: Request) => {
   const { userId } = await auth();
@@ -66,11 +67,10 @@ export const GET = apiHandler(async (_req: Request) => {
   const totalOpened = chartData.reduce((acc, curr) => acc + curr.opened, 0);
   const totalClicked = chartData.reduce((acc, curr) => acc + curr.clicked, 0);
 
-  const summary = {
-    totalSent,
-    openRate: totalSent > 0 ? ((totalOpened / totalSent) * 100).toFixed(1) : "0",
-    clickRate: totalSent > 0 ? ((totalClicked / totalSent) * 100).toFixed(1) : "0"
-  };
+  // Only Resend reports opens and clicks, so SMTP sends have no rate rather than a rate of 0%.
+  const tracked = emailLogs.filter(log => log.resendId && SENT_STATUSES.includes(log.status)).length;
+  const rate = (count: number) => (tracked > 0 ? `${((count / tracked) * 100).toFixed(1)}%` : "–");
+  const summary = { totalSent, openRate: rate(totalOpened), clickRate: rate(totalClicked) };
 
   return NextResponse.json({ chartData, summary });
 });

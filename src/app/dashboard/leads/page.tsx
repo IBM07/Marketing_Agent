@@ -248,7 +248,7 @@ function Leads() {
                     <tr key={l.id}>
                       <td className="max-w-[18rem]">
                         <p className="truncate font-mono text-xs" title={l.email}>{l.email}</p>
-                        <p className="truncate text-xs text-ink-3">{[l.prospectName !== "Prospect" && l.prospectName, l.role !== "Unknown" && l.role, l.phone].filter(Boolean).join(", ")}</p>
+                        <p className="truncate text-xs text-ink-3">{[!["Prospect", "Unknown"].includes(l.prospectName) && l.prospectName, l.role !== "Unknown" && l.role, l.phone].filter(Boolean).join(", ")}</p>
                       </td>
                       <td className="max-w-[14rem] truncate">{l.companyName}</td>
                       <td className="whitespace-nowrap text-xs"><Source url={l.scrapedFromUrl} /></td>
