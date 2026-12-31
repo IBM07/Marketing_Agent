@@ -2,7 +2,7 @@
 
 Describe who you want to reach in one sentence. HyperDrive searches the live web, collects contacts, checks each one against the page it came from, and sends your campaign. Free, open source, MIT licensed.
 
-Live app: launching soon · [Run your own copy](#run-your-own-copy) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+**[Open the live app](https://hyperdrive-ai.vercel.app)** · [Guide](https://hyperdrive-ai.vercel.app/docs) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
 ## Use the live app
 

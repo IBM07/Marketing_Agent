@@ -13,7 +13,7 @@ type Summary = {
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<DayVolume[]>([]);
-  const [summary, setSummary] = useState<Summary>({ totalSent: 0, openRate: "0.0", clickRate: "0.0" });
+  const [summary, setSummary] = useState<Summary>({ totalSent: 0, openRate: "–", clickRate: "–" });
 
   useEffect(() => {
     const fetchAnalytics = async () => {
@@ -42,8 +42,8 @@ export default function AnalyticsPage() {
         label="Totals"
         items={[
           { name: "Total sent", value: loading ? "–" : summary.totalSent.toLocaleString() },
-          { name: "Open rate", value: loading ? "–" : `${summary.openRate}%`, tone: "text-signal" },
-          { name: "Click rate", value: loading ? "–" : `${summary.clickRate}%` },
+          { name: "Open rate", value: loading ? "–" : summary.openRate, tone: "text-signal" },
+          { name: "Click rate", value: loading ? "–" : summary.clickRate },
         ]}
       />
 

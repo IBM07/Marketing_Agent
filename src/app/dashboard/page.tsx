@@ -8,7 +8,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, Metrics, PageHeader, SkeletonRows } from "@/components/ui/Layout";
 import { CampaignLedger, type CampaignSummary } from "@/components/dashboard/CampaignLedger";
 
-type Stats = { activeCampaigns: number; totalSent: number; totalDelivered?: number; deliveryRate: string };
+type Stats = { activeCampaigns: number; totalSent: number; totalDelivered?: number | null; deliveryRate: string };
 
 type Ready = Record<"serper" | "cerebras" | "groq" | "gemini" | "email", boolean>;
 

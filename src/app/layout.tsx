@@ -28,7 +28,7 @@ export const viewport: Viewport = { themeColor: "#04070d" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <ClerkProvider>
+    <ClerkProvider signInFallbackRedirectUrl="/dashboard" signUpFallbackRedirectUrl="/dashboard">
       <html lang="en" className={`dark ${display.variable} ${body.variable} ${mono.variable}`}>
         <body className="min-h-screen">
           <SmoothScroll>{children}</SmoothScroll>
